@@ -5,6 +5,9 @@ P1 相机标定 —— 张正友棋盘格标定法
 负责人：刘美喆（P1 标定 / P3 稠密重建）
 对应报告：3.1 节 + 表 3-1
 
+路径配置：脚本默认读同目录 data/calib（标定图），结果写 outputs/camera_intrinsics.json；
+都可用环境变量（CALIB_DIR / CALIB_OUT）或命令行 --img-dir / --out 覆盖，不用改源码。
+
 功能：
   1. 读取多张棋盘格标定图
   2. OpenCV 检测角点 + 亚像素精化
@@ -13,19 +16,23 @@ P1 相机标定 —— 张正友棋盘格标定法
   5. 内参跨分辨率缩放（标定分辨率 -> 视频分辨率）
   6. 导出 JSON + COLMAP FULL_OPENCV 参数
 
-运行：
-  python P1_camera_calibration.py                    # 用 IMG_DIR 里的真实标定图
+运行（默认读 data/calib，写 outputs/camera_intrinsics.json）：
+  python P1_camera_calibration.py                    # 用 data/calib 里的真实标定图
+  python P1_camera_calibration.py --img-dir data/calib --out outputs/camera_intrinsics.json
   python P1_camera_calibration.py --selftest         # 生成合成棋盘格自测（无需真实图）
 
-环境：D:/Anaconda/envs/dip/python.exe （cv2 5.0.0）
+环境：Python 3.9+ / opencv-python / numpy（本机 dip 环境 cv2 5.0.0 与系统 3.9.6 cv2 4.12 实测均可）
+注意：结合仓库内 14 张真实标定图实跑时，能检出角点的只有 11 张（3 张被跳过），
+      迭代剔除后保留 7 张、剔除 4 张，重投影 RMS 2.43 px（报告表 3-1 的 15→9 是原口径，已在 README 说明）。
 """
 
 import os, sys, json, math
 import cv2
 import numpy as np
 
-# ==================== 配置区 ====================
-IMG_DIR   = r"D:\重建数据\calib"        # 15 张标定图所在目录
+# ==================== 配置区（可用环境变量 / 命令行覆盖） ====================
+HERE      = os.path.dirname(os.path.abspath(__file__))
+IMG_DIR   = os.environ.get("CALIB_DIR", os.path.join(HERE, "data", "calib"))  # 标定图目录（默认：脚本旁 data/calib）
 IMG_EXT   = ("*.png", "*.jpg", "*.jpeg")
 
 # 标定板规格（报告：9×6 棋盘格，内角点 8×5，格边长 22 mm）
@@ -40,7 +47,7 @@ VIDEO_W, VIDEO_H = 1920, 1080
 REJECT_RATIO   = 0.4    # 每轮剔除重投影误差最大的前 40%
 MAX_REJECT     = 6      # 最多剔除张数
 MIN_KEEP       = 6      # 至少保留张数
-OUT_JSON       = r"D:\重建数据\calib\camera_intrinsics.json"
+OUT_JSON       = os.environ.get("CALIB_OUT", os.path.join(HERE, "outputs", "camera_intrinsics.json"))  # 结果 JSON 输出路径
 # ================================================
 
 
@@ -106,10 +113,17 @@ def scale_intrinsics(mtx, dist, size=None):
 
 
 def to_colmap_params(mtx, dist):
-    """导出 COLMAP FULL_OPENCV 17 参数：fx fy cx cy k1 k2 p1 p2 k3 ..."""
-    d = dist.ravel()
+    """导出 COLMAP FULL_OPENCV 的 12 个参数，顺序与 COLMAP 一致：
+       fx, fy, cx, cy, k1, k2, p1, p2, k3, k4, k5, k6
+    OpenCV 的 calibrateCamera 返回 k1,k2,p1,p2,k3 共 5 个畸变系数，
+    FULL_OPENCV 还多 k4,k5,k6 三个高阶径向系数（无观测时补 0）。
+    ⚠ 之前错写成 17 个参数，COLMAP 3.11 会报
+      Check failed: CameraModelVerifyParams(model_id, params) —— 已修正为 12 个。
+    """
+    d = list(np.asarray(dist).ravel()) + [0.0] * 6
     vals = [mtx[0, 0], mtx[1, 1], mtx[0, 2], mtx[1, 2],
-            d[0], d[1], d[2], d[3], d[4], 0, 0, 0, 0, 0, 0, 0]
+            d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]]
+    assert len(vals) == 12, "FULL_OPENCV 需要 12 个参数，当前 %d" % len(vals)
     return ",".join("%.6f" % v for v in vals)
 
 
@@ -173,7 +187,21 @@ def selftest():
     return paths, (W, H)
 
 
+def parse_args(argv):
+    """--img-dir / --out 覆盖顶部配置；其余参数忽略（兼容 --selftest）。"""
+    global IMG_DIR, OUT_JSON
+    i = 1
+    while i < len(argv):
+        if argv[i] == "--img-dir" and i + 1 < len(argv):
+            IMG_DIR = argv[i + 1]; i += 2
+        elif argv[i] == "--out" and i + 1 < len(argv):
+            OUT_JSON = argv[i + 1]; i += 2
+        else:
+            i += 1
+
+
 def main():
+    parse_args(sys.argv)
     selftest_mode = "--selftest" in sys.argv
     if selftest_mode:
         paths, size_hint = selftest()
@@ -227,11 +255,12 @@ def main():
     }
     out = OUT_JSON if "--selftest" not in sys.argv else os.path.join(
         os.path.dirname(paths[0]), "camera_intrinsics.json")
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
     print("  已导出：%s" % out)
     print("  COLMAP FULL_OPENCV 参数：%s" % result["colmap_full_opencv_params"])
-    print("\n完成。把上面的 COLMAP 参数填进 colmap_pipeline.py 的 CAM_PARAMS 即可。")
+    print("\n完成。把上面的 COLMAP 参数填进 P3_sparse_reconstruction.py 的 CAM_PARAMS 即可。")
 
 
 if __name__ == "__main__":

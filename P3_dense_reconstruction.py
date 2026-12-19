@@ -22,13 +22,15 @@ P3 稠密重建 —— COLMAP MVS（多视图立体）
 import os, sys, subprocess, shutil
 
 # ==================== 配置区 ====================
-COLMAP   = r"D:\COLMAP\bin\colmap.exe"
+HERE     = os.path.dirname(os.path.abspath(__file__))
+_COLMAP_DEFAULT = r"D:\COLMAP\bin\colmap.exe" if os.name == "nt" else "colmap"
+COLMAP   = os.environ.get("COLMAP_EXE", _COLMAP_DEFAULT)
 
-ROOT     = r"D:\重建数据\workspace"      # SfM 工作区根目录
-IMAGES   = r"D:\重建数据\frames_clean"   # 干净帧（490 张，质检脚本 --copy 的输出）
-SPARSE0  = ROOT + r"\sparse\0"           # P3-1 SfM 输出的稀疏模型
-DENSE    = ROOT + r"\dense_mvs"          # MVS 工作区（本脚本创建）
-FUSED    = DENSE + r"\fused.ply"         # 稠密点云输出
+ROOT     = os.environ.get("WORKSPACE", os.path.join(HERE, "workspace"))      # SfM 工作区根目录
+IMAGES   = os.environ.get("FRAMES_DIR", os.path.join(HERE, "data", "frames_clean"))  # 干净帧（质检脚本 --copy 的输出）
+SPARSE0  = os.path.join(ROOT, "sparse", "0")     # P3-1 SfM 输出的稀疏模型
+DENSE    = os.path.join(ROOT, "dense_mvs")       # MVS 工作区（本脚本创建）
+FUSED    = os.path.join(DENSE, "fused.ply")      # 稠密点云输出
 
 # PatchMatch Stereo 参数（报告：GPU 加速，约 30 min）
 GPU_INDEX        = -1          # -1=自动选择 GPU；-2=纯 CPU；0=第一块 GPU

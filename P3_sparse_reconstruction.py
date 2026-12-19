@@ -5,7 +5,7 @@ P3 稀疏重建 —— COLMAP 增量式 SfM（Structure-from-Motion）
 负责人：高佳瑶（P3 稀疏重建 / 质检）
 对应报告：3.4 节 + 表 3-3
 
-前提：已完成 P1 标定（拿到内参）+ 质检（490 张干净帧）。
+前提：已完成 P1 标定（拿到内参）+ 质检（bundle 的 images_247.zip 即 247 张图）。
 
 流程（对应报告 3.4）：
   特征提取（固定内参 + single_camera + FULL_OPENCV）
@@ -17,23 +17,30 @@ P3 稀疏重建 —— COLMAP 增量式 SfM（Structure-from-Motion）
   python P3_sparse_reconstruction.py --dry       # 只打印命令，不执行
   python P3_sparse_reconstruction.py --check     # 检查环境与内参
 
-环境：COLMAP 3.11.1 (with CUDA)，本机 D:/COLMAP/bin/colmap.exe
+环境：COLMAP 3.11.1 (with CUDA)；Windows 默认 D:/COLMAP/bin/colmap.exe，
+      可用环境变量 COLMAP_EXE 覆盖，非 Windows 默认取 PATH 里的 colmap。
+路径：默认读脚本旁的 data/frames_clean 与 workspace/；可用 FRAMES_DIR / WORKSPACE 覆盖。
 """
 
 import os, sys, subprocess
 
 # ==================== 配置区 ====================
-COLMAP = r"D:\COLMAP\bin\colmap.exe"
+# 路径默认值（可用环境变量覆盖，Windows/Linux 均可；分隔符统一用 os.path.join）
+HERE     = os.path.dirname(os.path.abspath(__file__))
+_COLMAP_DEFAULT = r"D:\COLMAP\bin\colmap.exe" if os.name == "nt" else "colmap"
+COLMAP    = os.environ.get("COLMAP_EXE", _COLMAP_DEFAULT)
 
-IMAGES   = r"D:\重建数据\frames_clean"       # 490 张干净帧
-WORKSPACE = r"D:\重建数据\workspace"         # SfM 工作区（与稠密重建共用，保证链路衔接）
-DB       = WORKSPACE + r"\database.db"
-SPARSE   = WORKSPACE + r"\sparse"            # 稀疏模型输出
+IMAGES    = os.environ.get("FRAMES_DIR", os.path.join(HERE, "data", "frames_clean"))  # 665 张干净帧（其中 247 张用于稀疏重建）
+WORKSPACE = os.environ.get("WORKSPACE", os.path.join(HERE, "workspace"))              # SfM 工作区（与稠密重建共用，保证链路衔接）
+DB        = os.path.join(WORKSPACE, "database.db")
+SPARSE    = os.path.join(WORKSPACE, "sparse")                                         # 稀疏模型输出
 
 # 相机内参 —— 来自 P1 标定（报告表 3-1，缩放到 1920×1080）
-# FULL_OPENCV 17 参数：fx fy cx cy k1 k2 p1 p2 k3 ...
+# FULL_OPENCV 12 参数：fx fy cx cy k1 k2 p1 p2 k3 k4 k5 k6
+# ⚠ 之前写成 17 个参数（末尾多 5 个 0），COLMAP 3.11 直接拒绝：
+#   Check failed: CameraModelVerifyParams(model_id, params) -- 已按 12 参数修正。
 CAM_MODEL  = "FULL_OPENCV"
-CAM_PARAMS = "1393.4,1045.7,960.5,535.2,0.131,-0.870,-0.000042,0.000156,1.476,0,0,0,0,0,0,0"
+CAM_PARAMS = "1393.4,1045.7,960.5,535.2,0.131,-0.870,-0.000042,0.000156,1.476,0,0,0"
 
 # 匹配 / SfM 参数
 USE_GPU          = True
@@ -90,6 +97,14 @@ def main():
 
     exe = [COLMAP]
 
+    # 内参自检：FULL_OPENCV 必须恰好 12 个参数，写错时直接给出可读报错
+    n_params = len([p for p in CAM_PARAMS.split(",") if p.strip() != ""])
+    if CAM_MODEL.upper() == "FULL_OPENCV" and n_params != 12:
+        print("内参参数个数错误：%s 需要 12 个（fx,fy,cx,cy,k1,k2,p1,p2,k3,k4,k5,k6），当前 %d 个。"
+              % (CAM_MODEL, n_params))
+        print("请重新运行 P1_camera_calibration.py 导出，或改 CAM_PARAMS。")
+        return
+
     # 3.4.1 建立数据库
     run(exe + ["database_creator", "--database_path", DB],
         "3.4.1 建立特征数据库")
@@ -122,7 +137,8 @@ def main():
     ], "3.4.4 增量式 SfM 稀疏重建（注册 + BA）")
 
     if not DRY:
-        print("\n完成。稀疏模型在 %s\\0（cameras.bin / images.bin / points3D.bin）" % SPARSE)
+        print("\n完成。稀疏模型在 %s（cameras.bin / images.bin / points3D.bin）"
+              % os.path.join(SPARSE, "0"))
         print("下一步：P3 稠密重建脚本 P3_dense_reconstruction.py 会读取该模型。")
         print("统计命令：colmap model_analyzer --path %s\\0" % SPARSE)
     else:

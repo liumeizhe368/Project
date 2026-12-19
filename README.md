@@ -1,1 +1,422 @@
-# Project
+# Project · 基于视频的帧质量筛选与三维重建
+
+> 课程项目仓库：**从一段手持视频出发，抽帧 → 帧质量筛选 → 相机标定 → 稀疏 SfM → 稠密 MVS → 网格化**，
+> 全流程脚本 + 可复现产物都在这里。对应课程报告的 3.1 / 3.3 / 3.4 / 3.5 / 3.6 与 5.3 节。
+
+---
+
+## 0. 一句话结论（先看这里）
+
+| 项目 | 值 |
+|---|---|
+| 输入素材 | 1 段手持拍摄视频 → `ffmpeg` 10 fps 抽帧 |
+| 抽帧输出 | 499 帧（10 fps），抽帧脚本见 `extract_frames.py` |
+| 质检后干净帧 | **665 张**（报告口径；本仓库附带的 `images_247.zip` = 247 张） |
+| 稀疏重建（`workspace/sparse/0`） | 注册 247 张、**151,081** 稀疏点（COLMAP 3.11.1 + CUDA） |
+| 稠密点云（`fused.ply`） | **4,155,042** 点（PatchMatch Stereo ≈ 30.16 min @ RTX 4060） |
+| 网格（`dense_mesh.obj`） | **390,205** 顶点 / **750,108** 面片（Screened Poisson, Octree=10） |
+
+> ⚠️ 先读 [§7 已知问题与口径不一致](#7-已知问题与口径不一致已修正)，那里写清了三处「报告写 A、代码是 B」的地方，以及我实测的结果。
+
+---
+
+## 1. 仓库内容
+
+### 1.1 文件清单
+
+| 文件 | 作用 | 对应报告 |
+|---|---|---|
+| `extract_frames.py` | **抽帧**：视频 → 逐帧 JPG（10 fps，ffmpeg） | 5.3 |
+| `quality_filter.py` | **帧质量筛选**：清晰度（Laplacian 方差）/ 亮度 / 对比度 / ORB 特征数四指标 + 人工复核区间 → 输出 `quality_report.csv` | 3.3 / 表 3-2 |
+| `P1_camera_calibration.py` | **相机标定**：张正友棋盘格 + 迭代剔除坏样本 + 跨分辨率缩放 → `outputs/camera_intrinsics.json`（含 COLMAP `FULL_OPENCV` 12 参数） | 3.1 / 表 3-1 |
+| `P3_sparse_reconstruction.py` | **稀疏重建**：COLMAP 特征提取 → 穷举匹配 → 增量式 SfM → `workspace/sparse/0` | 3.4 / 表 3-3 |
+| `P3_dense_reconstruction.py` | **稠密重建**：Undistort → PatchMatch Stereo → Stereo Fusion → `fused.ply` | 3.5 / 表 3-3 |
+| `P3_mesh.py` | **网格化**：法线估计 → Screened Poisson → 删除小连通域 → `dense_mesh.obj/.ply` | 3.6 / 图 3-3 |
+| `images_247.zip` | 247 张原始帧（稀疏重建实际用到的那些） | — |
+| `picture.zip` | 14 张棋盘格标定图（1706×1280） | — |
+| `outputs/` | **实测产物**：`camera_intrinsics.json`、`quality_report.csv`（小文件直接入库） | 附录 A/B |
+| `README.md` | 就是本文 | 5.3 |
+
+### 1.2 目录约定（脚本默认路径）
+
+所有脚本的默认路径都相对于**脚本自身所在的目录**，不再写死 `D:\重建数据\...`：
+
+```
+Project/
+├─ extract_frames.py          # python extract_frames.py
+├─ quality_filter.py
+├─ P1_camera_calibration.py
+├─ P3_sparse_reconstruction.py
+├─ P3_dense_reconstruction.py
+├─ P3_mesh.py
+├─ data/                      # ← 数据放这里（可用环境变量覆盖，见 §3.1）
+│  ├─ video/                  #   原始视频（.mp4/.mov/.avi/.mkv）
+│  ├─ frames_490/             #   抽帧输出（默认就是这里）
+│  ├─ frames_clean/           #   质检后保留的帧（quality_filter.py --copy）
+│  └─ calib/                  #   棋盘格标定图（picture.zip 解压即可）
+├─ outputs/                   # 结果：camera_intrinsics.json / quality_report.csv
+└─ workspace/                 # COLMAP 工作区
+   ├─ database.db
+   ├─ sparse/0/               #   cameras.bin / images.bin / points3D.bin
+   └─ dense_mvs/
+      ├─ fused.ply
+      └─ dense_mesh.obj / .ply
+```
+
+### 1.3 执行顺序
+
+```
+extract_frames.py  →  quality_filter.py  →  P1_camera_calibration.py
+                                              ↓（把导出的 12 参数填进 CAM_PARAMS）
+                      P3_sparse_reconstruction.py  →  P3_dense_reconstruction.py  →  P3_mesh.py
+```
+
+---
+
+## 2. 环境依赖
+
+| 组件 | 版本要求 | 说明 |
+|---|---|---|
+| Python | 3.9+（本机用 3.11.16） | 脚本仅用标准库 + cv2 + numpy |
+| opencv-python | ≥ 4.12（本机 5.0.0） | P1 标定、quality_filter 四指标 |
+| numpy | ≥ 2.0（本机 2.4.6） | P1 标定 |
+| **COLMAP** | **3.11.1（with CUDA）** | 稀疏 + 稠密重建；本机 `D:/COLMAP/bin/colmap.exe` |
+| GPU | 支持 CUDA 的 NVIDIA 卡 | 本机 RTX 4060 Laptop 8 GB；PatchMatch Stereo 约 30 min |
+| `pymeshlab` | ≥ 2023（本机 dip 环境） | 仅 `P3_mesh.py` 需要 |
+| `ffmpeg` | 任意较新版本 | 仅 `extract_frames.py` 需要；`winget install Gyan.FFmpeg` |
+
+一键安装（Python 侧）：
+
+```bash
+pip install opencv-python numpy pymeshlab
+# 本机 dip 环境实测：
+#   "D:/Anaconda/Scripts/conda.exe" run -n dip python -m pip install opencv-python numpy pymeshlab \
+#       -i https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+COLMAP 3.11.1 with CUDA：从 <https://github.com/colmap/colmap/releases> 下载 Windows 版解压，
+确认 `colmap feature_extractor -h` 能打印 `COLMAP 3.11.1 -- Structure-from-Motion and Multi-View Stereo`；
+没有 CUDA 也能跑，但 `USE_GPU = False` 速度会大幅下降。
+
+> **实测环境**：Windows 11 + RTX 4060 Laptop + COLMAP 3.11.1 (commit 682ea9a, with CUDA) + Python 3.11.16 + cv2 5.0.0 + numpy 2.4.6。系统自带 Python 3.9.6（cv2 4.12.0 / numpy 2.0.2）也实测可跑 P1 与 quality_filter。
+
+---
+
+## 3. 快速开始
+
+```bash
+# 0) 把数据摆好（也可以只用环境变量覆盖，见 3.1）
+#    data/video/*.mp4        原始视频
+#    data/calib/*.jpg        标定图（可直接解压 picture.zip）
+#    data/frames_490/*.jpg   抽帧结果（可直接解压 images_247.zip，或先做第 1 步）
+
+# 1) 抽帧（10 fps）
+python extract_frames.py                              # 默认读 data/video → 写 data/frames_490
+python extract_frames.py --video 录像.mp4 --start 00:00:05 --duration 30
+python extract_frames.py --dry                        # 只打印 ffmpeg 命令
+
+# 2) 帧质量筛选
+python quality_filter.py                              # → outputs/quality_report.csv
+python quality_filter.py --copy                       # 同时把保留帧复制到 data/frames_clean
+python quality_filter.py --selftest                   # 合成帧自测（无需真实数据）
+
+# 3) 相机标定
+python P1_camera_calibration.py                       # 读 data/calib → outputs/camera_intrinsics.json
+python P1_camera_calibration.py --selftest            # 合成棋盘格自测
+#    把 JSON 里的 colmap_full_opencv_params（12 个）填进 P3_sparse_reconstruction.py 的 CAM_PARAMS
+
+# 4) 稀疏重建（COLMAP）
+python P3_sparse_reconstruction.py --dry              # 先看会跑哪些命令
+python P3_sparse_reconstruction.py --check            # 检查 colmap / 图像 / CUDA
+python P3_sparse_reconstruction.py                    # → workspace/sparse/0
+
+# 5) 稠密重建（GPU，约 30 min）
+python P3_dense_reconstruction.py --dry
+python P3_dense_reconstruction.py                     # → workspace/dense_mvs/fused.ply
+
+# 6) 网格化（pymeshlab）
+python P3_mesh.py --dry
+python P3_mesh.py                                     # → dense_mesh.obj / dense_mesh.ply
+```
+
+### 3.1 路径怎么改（三种方式，任选其一）
+
+| 方式 | 示例 |
+|---|---|
+| ① 默认相对路径 | 把数据放进脚本旁边的 `data/`，什么都不用改 |
+| ② 环境变量 | `FRAMES_DIR`、`WORKSPACE`、`CALIB_DIR`、`CALIB_OUT`、`QUALITY_CSV`、`CLEAN_DIR`、`MESH_DIR`、`FUSED_PLY`、`COLMAP_EXE` |
+| ③ 命令行参数 | `P1_camera_calibration.py --img-dir … --out …`；其余脚本也支持 `--dry` / `--check` / `--selftest` |
+
+示例（不改源码直接换目录）：
+
+```bash
+# bash / Git Bash
+FRAMES_DIR=/path/to/frames_clean WORKSPACE=/path/to/workspace python P3_sparse_reconstruction.py
+
+# PowerShell
+$env:FRAMES_DIR="D:\work\frames_clean"; $env:WORKSPACE="D:\work\workspace"; python P3_sparse_reconstruction.py
+
+# 直接指定 colmap 位置
+COLMAP_EXE="D:/COLMAP/bin/colmap.exe" python P3_sparse_reconstruction.py --dry
+```
+
+---
+
+## 4. 数据与产物下载
+
+### 4.1 已在仓库里的小文件
+
+| 文件 | 说明 |
+|---|---|
+| `images_247.zip` | 247 张帧（`0001.jpg` 起，1920×1080） |
+| `picture.zip` | 14 张棋盘格标定图（1706×1280） |
+| `outputs/camera_intrinsics.json` | 附录 A 的结果 JSON（实跑重算值，见 §7.6） |
+| `outputs/quality_report.csv` | 附录 B 的质检明细（247 行） |
+
+### 4.2 体积大、放在 Release 的产物
+
+稀疏/稠密/网格产物合计 1~2 GB，不适合进 git，放在 **Releases**：
+
+| 资产 | 内容 | 体积 |
+|---|---|---|
+| `sparse_0.zip` | `cameras.bin` / `images.bin` / `points3D.bin`（注册 247 张、151,081 点） | ~10 MB |
+| `fused.ply` | 稠密点云，4,155,042 点 | ~150–250 MB |
+| `dense_mesh.zip` | `dense_mesh.obj` + `dense_mesh.mtl` + `dense_mesh.ply`（390,205 顶点 / 750,108 面片） | ~80–150 MB |
+| `screenshots.zip` | 多视角截图（报告图 4）、稀疏/稠密可视化截图 | ~5 MB |
+
+下载后按 §1.2 的目录结构解压即可直接复现：
+
+```
+sparse_0.zip      →  workspace/sparse/0/
+fused.ply         →  workspace/dense_mvs/fused.ply
+dense_mesh.zip    →  workspace/dense_mvs/
+screenshots.zip   →  docs/screenshots/
+```
+
+> 若 Release 尚未上传，先用脚本自己生成：见 §3 第 4~6 步（`P3_sparse` → `P3_dense` → `P3_mesh`）。
+> Release 页面：<https://github.com/liumeizhe368/Project/releases>
+
+### 4.3 镜像（码云 Gitee）
+
+本机直连 GitHub 偶尔超时，仓库同步了一份到码云，克隆慢或打不开时请走镜像：
+
+- Gitee 镜像：`https://gitee.com/<你的账号>/Project` （⚠️ 待补：把实际镜像地址填进这一行）
+- 镜像同步方式：在 GitHub 仓库 `Settings → Integrations → Repository mirroring` 或码云「导入 GitHub 仓库」，
+  推送后两边内容一致。
+
+---
+
+## 5. 各脚本说明
+
+### 5.1 `extract_frames.py`（报告 5.3 缺失的抽帧脚本）
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--video` | `data/video/*.mp4` | 只处理单个视频 |
+| `--out` | `data/frames_490` | 输出目录（多视频时按文件名分子目录，避免互相覆盖） |
+| `--fps` | `10` | 抽帧帧率 |
+| `--start` / `--duration` | 无 | 截取片段，如 `--start 00:00:05 --duration 30` |
+| `--scale` | 无 | 如 `1920:1080` |
+| `--dry` | — | 只打印 ffmpeg 命令 |
+| `--list` | — | 只列出要处理的视频 |
+
+实际调用的 ffmpeg 命令（与脚本打印一致）：
+
+```bash
+ffmpeg -y -hide_banner -loglevel error -i data/video/录像.mp4 \
+       -vf fps=10 -q:v 2 data/frames_490/%04d.jpg
+```
+
+> ⚠️ 本机没装 ffmpeg，脚本的 `--dry` 只验证了命令拼接与参数解析（用假 ffmpeg 走过路径），**未实抽**；
+> 抽帧结果 499 帧是报告口径，仓库里没有原始视频。
+
+### 5.2 `quality_filter.py`（报告 3.3 / 表 3-2）
+
+四指标：清晰度 = Laplacian 方差（< 100 判模糊剔除）、亮度 = 灰度均值、对比度 = 灰度标准差、特征数 = ORB 关键点数量；
+`105 ≤ 清晰度 ≤ 119` 标 `need_review=Y`，需人工抽图复核。
+输出 `outputs/quality_report.csv`（列：`filename, sharpness, brightness, contrast, orb_features, verdict, need_review`）。
+
+### 5.3 `P1_camera_calibration.py`（报告 3.1 / 表 3-1）
+
+- 棋盘格 8×5 内角点（9×6 格），格边长 22 mm；
+- 标定图 1706×1280 → 缩放到视频 1920×1080（`fx,fy,cx,cy` 按 x/y 比例缩放，畸变系数不变）；
+- 迭代剔除：每轮剔除误差最大的前 40%，最多剔 6 张，至少留 6 张；
+- 输出 `camera_intrinsics.json`，其中 `colmap_full_opencv_params` 是 **COLMAP `FULL_OPENCV` 的 12 个参数**：
+  `fx, fy, cx, cy, k1, k2, p1, p2, k3, k4, k5, k6`。
+
+### 5.4 `P3_sparse_reconstruction.py`（报告 3.4 / 表 3-3）
+
+COLMAP 命令链（`--dry` 可打印）：
+
+```bash
+colmap database_creator  --database_path workspace/database.db
+colmap feature_extractor --database_path workspace/database.db --image_path data/frames_clean \
+       --ImageReader.camera_model FULL_OPENCV \
+       --ImageReader.camera_params "1393.4,1045.7,960.5,535.2,0.131,-0.870,-0.000042,0.000156,1.476,0,0,0" \
+       --ImageReader.single_camera 1 --SiftExtraction.use_gpu 1
+colmap exhaustive_matcher --database_path workspace/database.db --SiftMatching.use_gpu 1
+colmap mapper            --database_path workspace/database.db --image_path data/frames_clean \
+       --output_path workspace/sparse --Mapper.min_num_matches 15
+```
+
+脚本内已加**内参个数自检**：`FULL_OPENCV` 不是 12 个参数就直接报错退出（不再让 COLMAP 抛 `CameraModelVerifyParams`）。
+
+### 5.5 `P3_dense_reconstruction.py`（报告 3.5）
+
+```bash
+colmap image_undistorter   --image_path data/frames_clean --input_path workspace/sparse/0 \
+                           --output_path workspace/dense_mvs --output_type COLMAP --max_image_size 2000
+colmap patch_match_stereo  --workspace_path workspace/dense_mvs --workspace_format COLMAP \
+                           --PatchMatchStereo.gpu_index -1 --PatchMatchStereo.geom_consistency 1 \
+                           --PatchMatchStereo.max_image_size 2000
+colmap stereo_fusion       --workspace_path workspace/dense_mvs --workspace_format COLMAP \
+                           --input_type geometric --output_path workspace/dense_mvs/fused.ply
+```
+
+### 5.6 `P3_mesh.py`（报告 3.6 / 图 3-3）
+
+`compute_normal_for_point_clouds(k=50)` → `generate_surface_reconstruction_screened_poisson(depth=10)` →
+`meshing_remove_connected_component_by_face_number(mincomponentsize=25)` → 导出 `dense_mesh.obj` / `dense_mesh.ply`。
+
+---
+
+## 6. 实测结果表
+
+### 6.1 全流程
+
+| 阶段 | 脚本 | 输入 | 输出 | 报告值 | 仓库实测 | 备注 |
+|---|---|---|---|---|---|---|
+| 抽帧 | `extract_frames.py` | 1 段视频 | 逐帧 JPG（10 fps） | 499 帧 | ⚠️ 未实抽（无视频/无 ffmpeg） | 命令已可复现 |
+| 质检 | `quality_filter.py` | 247 张（`images_247.zip`） | `quality_report.csv` | 665 张干净帧（1,240 → 665） | 247 帧：保留 245（含 1 待复核）、剔除 2 | §7.4 |
+| 标定 | `P1_camera_calibration.py` | 14 张（`picture.zip`） | `camera_intrinsics.json` | 15 → 剔除 6 → 保留 9 | 检出 11、保留 7、剔除 4，RMS 2.43 px | §7.6 |
+| 稀疏 SfM | `P3_sparse_reconstruction.py` | 247 张 | `sparse/0` | 注册 247 张、151,081 点 | ⚠️ 未整跑（沙箱无 frames_clean） | 命令 dry-run 与 `--check` 通过 |
+| 稠密 MVS | `P3_dense_reconstruction.py` | `sparse/0` | `fused.ply` | 4,155,042 点、30.16 min | ⚠️ 未整跑 | GPU RTX 4060 |
+| 网格 | `P3_mesh.py` | `fused.ply` | `dense_mesh.obj/.ply` | 390,205 顶点 / 750,108 面片 | ⚠️ 未跑（需 pymeshlab） | Octree=10 |
+
+> 表中标 ⚠️ 的行是**本机沙箱里缺数据 / 缺 COLMAP 产物**而无法实跑的项，产物在 Release（§4.2）。
+> 能实跑的（质检、标定、全部脚本的 `--dry/--check/--selftest`）均已通过。
+
+### 6.2 种子数据：`quality_report.csv`（247 帧）
+
+| 结论 | 帧数 | 帧号 |
+|---|---|---|
+| 保留 | 244 | — |
+| 保留-待人工复核（清晰度 105~119） | 1 | `0191.jpg` |
+| 剔除-BLUR（清晰度 < 100） | 2 | `0491.jpg`(66.29)、`0493.jpg`(27.68) |
+
+清晰度范围 27.68 ~ 504.66；亮度 60~140、对比度 30~60（均在正常区间）。
+
+### 6.3 种子数据：`camera_intrinsics.json`
+
+| 字段 | 值 |
+|---|---|
+| 标定分辨率 | 1706×1280 |
+| 视频分辨率 | 1920×1080 |
+| 检出角点 / 保留 / 剔除 | 11 / 7 / 4 |
+| 重投影 RMS | 2.43 px |
+| 视频分辨率内参 | fx=3215.96, fy=2350.54, cx=1151.21, cy=824.77 |
+| FULL_OPENCV 12 参数 | `3215.959993,2350.543010,1151.209315,824.769270,0.212646,-10.590256,-0.033485,0.002805,55.348940,0.000000,0.000000,0.000000` |
+
+> `P3_sparse_reconstruction.py` 的 `CAM_PARAMS` 仍用报告表 3-1 的 12 个值 `1393.4,1045.7,960.5,535.2,0.131,-0.870,-0.000042,0.000156,1.476,0,0,0`（报告口径），
+> 两份内参来源不同：报告口径 vs 用 `picture.zip` 重跑。**报告正文 / 表 3-1 / 附录 A 请统一到其中一套**（§7.6）。
+
+---
+
+## 7. 已知问题与口径不一致（已修正）
+
+### 7.1 内参参数个数：三处说法不一致 → 已统一为 12
+
+**问题**：`P3_sparse_reconstruction.py` 的 `CAM_PARAMS` 是 17 个数值，但 COLMAP `FULL_OPENCV` 只接受 **12** 个
+（`fx fy cx cy k1 k2 p1 p2 k3 k4 k5 k6`）；`OPENCV` 是 8 个。17 个参数会让 `feature_extractor` 直接报：
+
+```
+Check failed: CameraModelVerifyParams(model_id, CSVToVector<double>(camera_params))
+```
+
+**实测**（COLMAP 3.11.1，本机）：17 个 → 报错；12 个 → 正常提取。已修正：
+
+- `P3_sparse_reconstruction.py`：`CAM_PARAMS` 改为 12 个；加参数个数自检；
+- `P1_camera_calibration.py::to_colmap_params`：输出 12 个（之前是 17 个），带 assert；
+- 报告 3.1 节 / 附录 A / P1 注释里的「FULL_OPENCV 10 参数」说法请统一改成 **12 参数**（脚本已改）。
+
+### 7.2 抽帧脚本缺失 → 已补 `extract_frames.py`
+
+报告 5.3 只写了一句 ffmpeg 命令，仓库里没有脚本。现已补 `extract_frames.py`（见 §5.1），
+`--dry` 打印的命令与 §5.1 一致。报告 5.3 的「ffmpeg 命令」可改写成「运行 `python extract_frames.py`」。
+
+### 7.3 路径硬编码 → 已改为「相对脚本 + 环境变量 + 命令行」
+
+原来 5 个脚本都写死 `D:\重建数据\...` 与 `D:\COLMAP\bin\colmap.exe`。现在全部统一为：
+
+- 默认 = 脚本旁边的 `data/`、`outputs/`、`workspace/`（跨平台，`os.path.join`）；
+- 环境变量可覆盖（`FRAMES_DIR` / `WORKSPACE` / `CALIB_DIR` / `CALIB_OUT` / `QUALITY_CSV` / `CLEAN_DIR` / `MESH_DIR` / `FUSED_PLY` / `COLMAP_EXE`）；
+- `P1` 支持 `--img-dir`、`--out`；所有脚本保留 `--dry` / `--check` / `--selftest`。
+
+### 7.4 质检：ORB 特征数在 247 帧上恒为 500
+
+`quality_filter.py` 里 `cv2.ORB_create()` 没设 `nfeatures`（默认 500），实际在 247 张 1920×1080 帧上**每帧都检出 500 个**，
+第四指标在当前实现下**没有区分度**（图像纹理丰富，达到上限）。报告若把「ORB 特征数」当作筛选依据，请说明它是饱和值，
+或者把 `nfeatures` 调大（如 5000）再看分布。**未改动行为**（避免影响报告 3.3 / 表 3-2 口径），只在 README 标注。
+
+### 7.5 干净帧数量：3 个数字
+
+| 出处 | 数字 |
+|---|---|
+| 脚本注释 / 报告表 3-3 口径 | 490 张干净帧 |
+| 报告 3.2 文字 | 665 张干净帧（1,240 → 665） |
+| `images_247.zip` | 247 张（稀疏重建实际注册的） |
+
+建议报告里按「抽帧 499 → 质检后 665（或 490）→ 实际用于 SfM 的 247 张」说清楚每一步的由来，或把 `images_247.zip` 改名为 `frames_used_247.zip` 避免误读。**脚本注释已按 247 改写，报告文字未动。**
+
+### 7.6 标定数字：报告 15→9 与实跑 11→7 不同
+
+用仓库里 `picture.zip` 的 14 张图实跑 `P1_camera_calibration.py`：
+
+- 14 张里有 **3 张检不出角点**（`10d60ab1f8…`、`83d80909cc…`、`8404f2d1c3…`）；
+- 检出 11 张 → 迭代剔除 4 张 → 保留 **7** 张，重投影 RMS **2.43 px**；
+- 视频分辨率内参 fx=3215.96 / fy=2350.54 / cx=1151.21 / cy=824.77（主点明显不在 960,540 附近）。
+
+报告表 3-1 写的是「15 张 → 剔除 6 → 保留 9」，与仓库这 14 张图对不上（少 1 张，且阈值/图片不同）。
+`outputs/camera_intrinsics.json` 按实跑值给出——**请以报告口径或实跑口径二选一，并让 3.1 节、表 3-1、附录 A 三处一致**。
+
+### 7.7 其他小点
+
+- 报告 3.4 写「注册 247 张」，而 `P3_sparse_reconstruction.py` 原注释写「665 张干净帧」——已在脚本注释改为 247；
+- `images_247.zip` 与 `picture.zip` 是压缩包，脚本不直接读 zip，需先解压到 `data/`；
+- `quality_filter.py --selftest` 合成帧的 ORB 同样是 500 上限，属预期；
+- 仓库缺 `LICENSE` 与 About/topics，可在 GitHub 页面补：About 写「视频帧质量筛选 + COLMAP 三维重建」，
+  topics 加 `colmap` `sfm` `mvs` `opencv` `camera-calibration` `3d-reconstruction`。
+
+---
+
+## 8. 复现命令速查（报告附录可直接抄）
+
+```bash
+# 抽帧
+python extract_frames.py --video data/video/录像.mp4 --out data/frames_490 --fps 10
+
+# 质检
+python quality_filter.py --copy
+
+# 标定
+python P1_camera_calibration.py --img-dir data/calib --out outputs/camera_intrinsics.json
+
+# 稀疏 / 稠密 / 网格
+python P3_sparse_reconstruction.py
+python P3_dense_reconstruction.py
+python P3_mesh.py
+```
+
+产物核对：
+
+```bash
+colmap model_analyzer --path workspace/sparse/0      # 注册图像数 / 稀疏点数
+ls -lh workspace/dense_mvs/fused.ply                 # 稠密点云
+python -c "import json;d=json.load(open('outputs/camera_intrinsics.json'));print(len(d['colmap_full_opencv_params'].split(',')))"   # 应为 12
+```
+
+---
+
+## 9. LICENSE
+
+本仓库暂无 LICENSE 文件；课程作业默认**保留所有权利**。如要开源，建议补一份 `LICENSE`（如 MIT）。

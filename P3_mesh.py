@@ -25,10 +25,11 @@ import os, sys
 import pymeshlab
 
 # ==================== 配置区 ====================
-FUSED_IN = r"D:\重建数据\workspace\dense_mvs\fused.ply"   # P3 稠密重建输出（改路径）
-OUT_DIR  = r"D:\重建数据\workspace\dense_mvs"             # 输出目录
-OUT_OBJ  = OUT_DIR + r"\dense_mesh.obj"
-OUT_PLY  = OUT_DIR + r"\dense_mesh.ply"
+HERE     = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR  = os.environ.get("MESH_DIR", os.path.join(HERE, "workspace", "dense_mvs"))
+FUSED_IN = os.environ.get("FUSED_PLY", os.path.join(OUT_DIR, "fused.ply"))  # P3 稠密重建输出
+OUT_OBJ  = os.path.join(OUT_DIR, "dense_mesh.obj")
+OUT_PLY  = os.path.join(OUT_DIR, "dense_mesh.ply")
 
 NORMAL_K   = 50    # 法线估计邻域（报告 3.6）
 OCTREE_DEPTH = 10  # Screened Poisson 八叉树深度（报告 3.6；越大越精细越慢）
