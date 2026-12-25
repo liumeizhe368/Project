@@ -10,8 +10,8 @@
 | 项目 | 值 |
 |---|---|
 | 输入素材 | 1 段手持拍摄视频 → `ffmpeg` 10 fps 抽帧 |
-| 抽帧输出 | 499 帧（10 fps），抽帧脚本见 `extract_frames.py` |
-| 质检后干净帧 | **665 张**（报告口径；本仓库附带的 `images_247.zip` = 247 张） |
+| 抽帧输出 | **493 帧**（0001–0493，10 fps），见 Release `frames_all_493.zip`；抽帧脚本 `extract_frames.py` |
+| 质检后干净帧 | 实际进入 SfM 的 **247 张**（493 帧中的奇数帧，`images_247.zip`）；报告口径 490 / 665，见 §7.5 |
 | 稀疏重建（`workspace/sparse/0`） | 注册 247 张、**151,081** 稀疏点（COLMAP 3.11.1 + CUDA） |
 | 稠密点云（`fused.ply`） | **4,155,042** 点（PatchMatch Stereo ≈ 30.16 min @ RTX 4060） |
 | 网格（`dense_mesh.obj`） | **390,205** 顶点 / **750,108** 面片（Screened Poisson, Octree=10） |
@@ -51,7 +51,7 @@ Project/
 ├─ P3_mesh.py
 ├─ data/                      # ← 数据放这里（可用环境变量覆盖，见 §3.1）
 │  ├─ video/                  #   原始视频（.mp4/.mov/.avi/.mkv）
-│  ├─ frames_490/             #   抽帧输出（默认就是这里）
+│  ├─ frames_490/             #   抽帧输出（默认就是这里；493 帧解压到此处）
 │  ├─ frames_clean/           #   质检后保留的帧（quality_filter.py --copy）
 │  └─ calib/                  #   棋盘格标定图（picture.zip 解压即可）
 ├─ outputs/                   # 结果：camera_intrinsics.json / quality_report.csv
@@ -177,7 +177,7 @@ COLMAP_EXE="D:/COLMAP/bin/colmap.exe" python P3_sparse_reconstruction.py --dry
 
 稀疏/稠密/网格产物合计 1~2 GB，不适合进 git，放在 **Releases**：
 
-已发布 **Release v1.0**：<https://github.com/liumeizhe368/Project/releases/tag/v1.0>（下表 4 个资产均已上传）
+已发布 **Release v1.0**：<https://github.com/liumeizhe368/Project/releases/tag/v1.0>（下表 5 个资产均已上传）
 
 | 资产 | 内容 | 体积 |
 |---|---|---|
@@ -185,6 +185,7 @@ COLMAP_EXE="D:/COLMAP/bin/colmap.exe" python P3_sparse_reconstruction.py --dry
 | `fused.ply` | 稠密点云，实测 4,190,662 点（COLMAP PatchMatch Stereo + Fusion） | 107.9 MB |
 | `dense_mesh.zip` | `dense_mesh.obj`（390,205 顶点 / 750,108 面片，Screened Poisson Octree=10）+ `dense_mesh_view.ply`（同网格，MeshLab 查看用）+ `dense_mesh_geo.ply` | 28.6 MB |
 | `screenshots.zip` | `fig3_sparse_pointcloud_cameras.png`（COLMAP 稀疏点云与相机轨迹，报告图 3）+ `fig4_dense_mesh_meshlab.png`（MeshLab 最终模型，390,205 顶点 / 750,108 面片，报告图 4） | 0.7 MB |
+| `frames_all_493.zip` | 抽帧结果 `frames_all/`：0001–0493 共 493 张 1920×1080 帧（10 fps），即 SfM 所用 247 张的来源 | 33.2 MB |
 
 下载后按 §1.2 的目录结构解压即可直接复现：
 
@@ -193,6 +194,7 @@ sparse_0.zip      →  workspace/sparse/0/
 fused.ply         →  workspace/dense_mvs/fused.ply
 dense_mesh.zip    →  workspace/dense_mvs/
 screenshots.zip   →  docs/screenshots/
+frames_all_493.zip →  data/frames_490/（或 data/frames_all/）
 ```
 
 > 也可不用 Release，按 §3 第 4~6 步（`P3_sparse` → `P3_dense` → `P3_mesh`）自行重新生成。
@@ -229,8 +231,9 @@ ffmpeg -y -hide_banner -loglevel error -i data/video/录像.mp4 \
        -vf fps=10 -q:v 2 data/frames_490/%04d.jpg
 ```
 
-> ⚠️ 本机没装 ffmpeg，脚本的 `--dry` 只验证了命令拼接与参数解析（用假 ffmpeg 走过路径），**未实抽**；
-> 抽帧结果 499 帧是报告口径，仓库里没有原始视频。
+> 抽帧结果：报告写 499 帧，仓库实测 `frames_all` 为 **493 帧**（Release `frames_all_493.zip`，0001–0493 连续）。
+> 本机仅存的 `video_20261114_161245.mp4`（27.95 s、840 帧、30 fps）按 10 fps 抽帧为 281 张、起始画面是咖啡机，
+> 与 `frames_all/0001.jpg`（售货机视角）不同源，故未入库；详见 §7.5。
 
 ### 5.2 `quality_filter.py`（报告 3.3 / 表 3-2）
 
@@ -288,14 +291,15 @@ colmap stereo_fusion       --workspace_path workspace/dense_mvs --workspace_form
 
 | 阶段 | 脚本 | 输入 | 输出 | 报告值 | 仓库实测 | 备注 |
 |---|---|---|---|---|---|---|
-| 抽帧 | `extract_frames.py` | 1 段视频 | 逐帧 JPG（10 fps） | 499 帧 | ⚠️ 未实抽（无视频/无 ffmpeg） | 命令已可复现 |
-| 质检 | `quality_filter.py` | 247 张（`images_247.zip`） | `quality_report.csv` | 665 张干净帧（1,240 → 665） | 247 帧：保留 245（含 1 待复核）、剔除 2 | §7.4 |
+| 抽帧 | `extract_frames.py` | 视频 | 逐帧 JPG（10 fps） | 499 帧 | 493 帧（`frames_all_493.zip`，Release） | 源视频与帧不同源，见 §7.5 |
+| 质检 | `quality_filter.py` | 247 张（`images_247.zip`） | `quality_report.csv` | 490 张干净帧 | 247 帧：保留 244 + 待复核 1、剔除 2 | §7.4、§7.5 |
 | 标定 | `P1_camera_calibration.py` | 14 张（`picture.zip`） | `camera_intrinsics.json` | 15 → 剔除 6 → 保留 9 | 检出 11、保留 7、剔除 4，RMS 2.43 px | §7.6 |
 | 稀疏 SfM | `P3_sparse_reconstruction.py` | 247 张 | `sparse/0` | 注册 247 张、151,081 点 | ✅ 产物已核对：`colmap model_analyzer` 247 张 / 151,081 点 / 平均重投影 1.23 px | Release `sparse_0.zip` |
 | 稠密 MVS | `P3_dense_reconstruction.py` | `sparse/0` | `fused.ply` | 4,155,042 点、30.16 min | ✅ 产物已核对：`fused.ply` 4,190,662 点 | Release `fused.ply` |
 | 网格 | `P3_mesh.py` | `fused.ply` | `dense_mesh.obj/.ply` | 390,205 顶点 / 750,108 面片 | ✅ 产物已核对：390,205 顶点 / 750,108 面片 | Release `dense_mesh.zip` |
 
-> 抽帧、质检、标定三行的 ⚠️ 是**本机沙箱缺原始视频 / 沙箱无 ffmpeg** 导致的未实抽、未全量重跑；
+> 抽帧行已改为实测：493 张 `frames_all`（Release `frames_all_493.zip`），用 ffmpeg 9.1 对源视频按 `-r 10` 抽帧核对；
+> 质检与标定的「仓库实测」列是用仓库内 `images_247.zip` / `picture.zip` 实跑的结果，与报告口径的差异见 §7.5、§7.6。
 > 稀疏/稠密/网格的实测产物已从本机 `D:\COLMAP_Projects\WORK\DENSE` 核对并放入 Release v1.0（§4.2）。
 
 ### 6.2 种子数据：`quality_report.csv`（247 帧）
@@ -360,15 +364,22 @@ Check failed: CameraModelVerifyParams(model_id, CSVToVector<double>(camera_param
 第四指标在当前实现下**没有区分度**（图像纹理丰富，达到上限）。报告若把「ORB 特征数」当作筛选依据，请说明它是饱和值，
 或者把 `nfeatures` 调大（如 5000）再看分布。**未改动行为**（避免影响报告 3.3 / 表 3-2 口径），只在 README 标注。
 
-### 7.5 干净帧数量：3 个数字
+### 7.5 帧数口径：报告 499/490 与实测 493/247
 
 | 出处 | 数字 |
 |---|---|
-| 脚本注释 / 报告表 3-3 口径 | 490 张干净帧 |
-| 报告 3.2 文字 | 665 张干净帧（1,240 → 665） |
-| `images_247.zip` | 247 张（稀疏重建实际注册的） |
+| 报告 3.2 / 3.3 | 两段视频 161542（268 张）+ 161435（231 张）= **499 帧**，剔除 9 张 → **490 张** |
+| 报告 3.2 旧口径 | 665 张干净帧（1,240 → 665） |
+| 仓库 Release `frames_all_493.zip` | **493 张**（0001–0493 连续，1920×1080） |
+| 仓库 `images_247.zip` / `quality_report.csv` | **247 张**（493 张中编号为奇数的子集），保留 244 + 待复核 1 + 剔除 2 |
 
-建议报告里按「抽帧 499 → 质检后 665（或 490）→ 实际用于 SfM 的 247 张」说清楚每一步的由来，或把 `images_247.zip` 改名为 `frames_used_247.zip` 避免误读。**脚本注释已按 247 改写，报告文字未动。**
+说明：
+
+- 实测 `frames_all` 是 493 张（不是 499），SfM 实际输入是其中奇数编号的 247 张（报告 3.4 的「注册 247 张」即由此而来）；
+  建议报告按「抽帧 493 → 质检后取奇数 247 帧 → 注册 247 张」或如实说明 499/490 的来源。
+- 本机另有一段 `video_20261114_161245.mp4`（27.95 s、840 帧、30 fps），按 10 fps 抽帧得 **281 张**，首帧为咖啡机视角，
+  而 `frames_all/0001.jpg` 是售货机视角，两者**不同源**（同一走廊的另一次采集），故该视频未入库。
+- 原始两段视频（161542 / 161435）本机已不存在，仓库以 `frames_all_493.zip` 代替，抽帧→质检→SfM 可从此处接续复现。
 
 ### 7.6 标定数字：报告 15→9 与实跑 11→7 不同
 
