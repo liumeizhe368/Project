@@ -201,14 +201,6 @@ frames_all_493.zip →  data/frames_490/（或 data/frames_all/）
 > 也可不用 Release，按 §3 第 4~6 步（`P3_sparse` → `P3_dense` → `P3_mesh`）自行重新生成。
 > Release 页面：<https://github.com/liumeizhe368/Project/releases>
 
-### 4.3 镜像（码云 Gitee）
-
-本机直连 GitHub 偶尔超时，仓库同步了一份到码云，克隆慢或打不开时请走镜像：
-
-- Gitee 镜像：`https://gitee.com/<你的账号>/Project` （⚠️ 待补：把实际镜像地址填进这一行）
-- 镜像同步方式：在 GitHub 仓库 `Settings → Integrations → Repository mirroring` 或码云「导入 GitHub 仓库」，
-  推送后两边内容一致。
-
 ---
 
 ## 5. 各脚本说明
