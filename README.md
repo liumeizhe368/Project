@@ -177,13 +177,14 @@ COLMAP_EXE="D:/COLMAP/bin/colmap.exe" python P3_sparse_reconstruction.py --dry
 
 稀疏/稠密/网格产物合计 1~2 GB，不适合进 git，放在 **Releases**：
 
-已发布 **Release v1.0**：<https://github.com/liumeizhe368/Project/releases/tag/v1.0>（下表 5 个资产均已上传）
+已发布 **Release v1.0**：<https://github.com/liumeizhe368/Project/releases/tag/v1.0>（下表 6 个资产均已上传）
 
 | 资产 | 内容 | 体积 |
 |---|---|---|
-| `sparse_0.zip` | `sparse/0/`：`cameras.bin` / `images.bin` / `points3D.bin`（实测注册 247 张、151,081 点、平均重投影 1.23 px） | 46.7 MB |
+| `sparse_0.zip` | `sparse/0/`：`cameras.bin` / `images.bin` / `points3D.bin`（实测注册 247 张、151,081 点、平均重投影 1.23 px）。注：该包是 `image_undistorter` 之后的稀疏模型，`cameras.bin` 为 247 个逐图 PINHOLE 相机（去畸变后尺寸 1874–2032×1054–1096），非 SfM 原始的单相机 FULL_OPENCV | 46.7 MB |
 | `fused.ply` | 稠密点云，实测 4,190,662 点（COLMAP PatchMatch Stereo + Fusion） | 107.9 MB |
 | `dense_mesh.zip` | `dense_mesh.obj`（390,205 顶点 / 750,108 面片，Screened Poisson Octree=10）+ `dense_mesh_view.ply`（同网格，MeshLab 查看用）+ `dense_mesh_geo.ply` | 28.6 MB |
+| `dense_mesh_simplified.obj` | 简化版网格 OBJ：**26,496 顶点 / 49,113 面片**（报告 5.3 与附录 D 提到的“另附简化版 OBJ”） | 2.2 MB |
 | `screenshots.zip` | `fig3_sparse_pointcloud_cameras.png`（COLMAP 稀疏点云与相机轨迹，报告图 3）+ `fig4_dense_mesh_meshlab.png`（MeshLab 最终模型，390,205 顶点 / 750,108 面片，报告图 4） | 0.7 MB |
 | `frames_all_493.zip` | 抽帧结果 `frames_all/`：0001–0493 共 493 张 1920×1080 帧（10 fps），即 SfM 所用 247 张的来源 | 33.2 MB |
 
