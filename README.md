@@ -177,12 +177,14 @@ COLMAP_EXE="D:/COLMAP/bin/colmap.exe" python P3_sparse_reconstruction.py --dry
 
 稀疏/稠密/网格产物合计 1~2 GB，不适合进 git，放在 **Releases**：
 
+已发布 **Release v1.0**：<https://github.com/liumeizhe368/Project/releases/tag/v1.0>（下表 4 个资产均已上传）
+
 | 资产 | 内容 | 体积 |
 |---|---|---|
-| `sparse_0.zip` | `cameras.bin` / `images.bin` / `points3D.bin`（注册 247 张、151,081 点） | ~10 MB |
-| `fused.ply` | 稠密点云，4,155,042 点 | ~150–250 MB |
-| `dense_mesh.zip` | `dense_mesh.obj` + `dense_mesh.mtl` + `dense_mesh.ply`（390,205 顶点 / 750,108 面片） | ~80–150 MB |
-| `screenshots.zip` | 多视角截图（报告图 4）、稀疏/稠密可视化截图 | ~5 MB |
+| `sparse_0.zip` | `sparse/0/`：`cameras.bin` / `images.bin` / `points3D.bin`（实测注册 247 张、151,081 点、平均重投影 1.23 px） | 46.7 MB |
+| `fused.ply` | 稠密点云，实测 4,190,662 点（COLMAP PatchMatch Stereo + Fusion） | 107.9 MB |
+| `dense_mesh.zip` | `dense_mesh.obj`（390,205 顶点 / 750,108 面片，Screened Poisson Octree=10）+ `dense_mesh_view.ply`（同网格，MeshLab 查看用）+ `dense_mesh_geo.ply` | 28.6 MB |
+| `screenshots.zip` | `fig3_sparse_pointcloud_cameras.png`（COLMAP 稀疏点云与相机轨迹，报告图 3）+ `fig4_dense_mesh_meshlab.png`（MeshLab 最终模型，390,205 顶点 / 750,108 面片，报告图 4） | 0.7 MB |
 
 下载后按 §1.2 的目录结构解压即可直接复现：
 
@@ -193,7 +195,7 @@ dense_mesh.zip    →  workspace/dense_mvs/
 screenshots.zip   →  docs/screenshots/
 ```
 
-> 若 Release 尚未上传，先用脚本自己生成：见 §3 第 4~6 步（`P3_sparse` → `P3_dense` → `P3_mesh`）。
+> 也可不用 Release，按 §3 第 4~6 步（`P3_sparse` → `P3_dense` → `P3_mesh`）自行重新生成。
 > Release 页面：<https://github.com/liumeizhe368/Project/releases>
 
 ### 4.3 镜像（码云 Gitee）
@@ -289,12 +291,12 @@ colmap stereo_fusion       --workspace_path workspace/dense_mvs --workspace_form
 | 抽帧 | `extract_frames.py` | 1 段视频 | 逐帧 JPG（10 fps） | 499 帧 | ⚠️ 未实抽（无视频/无 ffmpeg） | 命令已可复现 |
 | 质检 | `quality_filter.py` | 247 张（`images_247.zip`） | `quality_report.csv` | 665 张干净帧（1,240 → 665） | 247 帧：保留 245（含 1 待复核）、剔除 2 | §7.4 |
 | 标定 | `P1_camera_calibration.py` | 14 张（`picture.zip`） | `camera_intrinsics.json` | 15 → 剔除 6 → 保留 9 | 检出 11、保留 7、剔除 4，RMS 2.43 px | §7.6 |
-| 稀疏 SfM | `P3_sparse_reconstruction.py` | 247 张 | `sparse/0` | 注册 247 张、151,081 点 | ⚠️ 未整跑（沙箱无 frames_clean） | 命令 dry-run 与 `--check` 通过 |
-| 稠密 MVS | `P3_dense_reconstruction.py` | `sparse/0` | `fused.ply` | 4,155,042 点、30.16 min | ⚠️ 未整跑 | GPU RTX 4060 |
-| 网格 | `P3_mesh.py` | `fused.ply` | `dense_mesh.obj/.ply` | 390,205 顶点 / 750,108 面片 | ⚠️ 未跑（需 pymeshlab） | Octree=10 |
+| 稀疏 SfM | `P3_sparse_reconstruction.py` | 247 张 | `sparse/0` | 注册 247 张、151,081 点 | ✅ 产物已核对：`colmap model_analyzer` 247 张 / 151,081 点 / 平均重投影 1.23 px | Release `sparse_0.zip` |
+| 稠密 MVS | `P3_dense_reconstruction.py` | `sparse/0` | `fused.ply` | 4,155,042 点、30.16 min | ✅ 产物已核对：`fused.ply` 4,190,662 点 | Release `fused.ply` |
+| 网格 | `P3_mesh.py` | `fused.ply` | `dense_mesh.obj/.ply` | 390,205 顶点 / 750,108 面片 | ✅ 产物已核对：390,205 顶点 / 750,108 面片 | Release `dense_mesh.zip` |
 
-> 表中标 ⚠️ 的行是**本机沙箱里缺数据 / 缺 COLMAP 产物**而无法实跑的项，产物在 Release（§4.2）。
-> 能实跑的（质检、标定、全部脚本的 `--dry/--check/--selftest`）均已通过。
+> 抽帧、质检、标定三行的 ⚠️ 是**本机沙箱缺原始视频 / 沙箱无 ffmpeg** 导致的未实抽、未全量重跑；
+> 稀疏/稠密/网格的实测产物已从本机 `D:\COLMAP_Projects\WORK\DENSE` 核对并放入 Release v1.0（§4.2）。
 
 ### 6.2 种子数据：`quality_report.csv`（247 帧）
 
@@ -384,8 +386,7 @@ Check failed: CameraModelVerifyParams(model_id, CSVToVector<double>(camera_param
 - 报告 3.4 写「注册 247 张」，而 `P3_sparse_reconstruction.py` 原注释写「665 张干净帧」——已在脚本注释改为 247；
 - `images_247.zip` 与 `picture.zip` 是压缩包，脚本不直接读 zip，需先解压到 `data/`；
 - `quality_filter.py --selftest` 合成帧的 ORB 同样是 500 上限，属预期；
-- 仓库缺 `LICENSE` 与 About/topics，可在 GitHub 页面补：About 写「视频帧质量筛选 + COLMAP 三维重建」，
-  topics 加 `colmap` `sfm` `mvs` `opencv` `camera-calibration` `3d-reconstruction`。
+- ~~仓库缺 `LICENSE` 与 About/topics~~ → 已补：`LICENSE`（MIT）、About 描述、6 个 topics 均已设置。
 
 ---
 
@@ -419,4 +420,4 @@ python -c "import json;d=json.load(open('outputs/camera_intrinsics.json'));print
 
 ## 9. LICENSE
 
-本仓库暂无 LICENSE 文件；课程作业默认**保留所有权利**。如要开源，建议补一份 `LICENSE`（如 MIT）。
+本仓库采用 **MIT License**，版权归 2026 刘钰萱、高佳瑶、刘美喆、黄铁莹，全文见仓库根目录 [`LICENSE`](./LICENSE)。
