@@ -30,17 +30,19 @@ HERE     = os.path.dirname(os.path.abspath(__file__))
 _COLMAP_DEFAULT = r"D:\COLMAP\bin\colmap.exe" if os.name == "nt" else "colmap"
 COLMAP    = os.environ.get("COLMAP_EXE", _COLMAP_DEFAULT)
 
-IMAGES    = os.environ.get("FRAMES_DIR", os.path.join(HERE, "data", "frames_clean"))  # 665 张干净帧（其中 247 张用于稀疏重建）
+IMAGES    = os.environ.get("FRAMES_DIR", os.path.join(HERE, "data", "frames_clean"))  # 493 张抽帧（取其中奇数编号 247 张用于稀疏重建）
 WORKSPACE = os.environ.get("WORKSPACE", os.path.join(HERE, "workspace"))              # SfM 工作区（与稠密重建共用，保证链路衔接）
 DB        = os.path.join(WORKSPACE, "database.db")
 SPARSE    = os.path.join(WORKSPACE, "sparse")                                         # 稀疏模型输出
 
-# 相机内参 —— 来自 P1 标定（报告表 3-1，缩放到 1920×1080）
+# 相机内参 —— 来自 P1 实跑标定（outputs/camera_intrinsics.json，缩放到 1920×1080）
+# 标定：14 张检出 11 张 → 迭代剔除 4 张 → 保留 7 张，RMS 2.4304 px；
+#       标定值 fx=2857.51 fy=2785.83 cx=1022.90 cy=977.50（1706×1280）
 # FULL_OPENCV 12 参数：fx fy cx cy k1 k2 p1 p2 k3 k4 k5 k6
 # ⚠ 之前写成 17 个参数（末尾多 5 个 0），COLMAP 3.11 直接拒绝：
 #   Check failed: CameraModelVerifyParams(model_id, params) -- 已按 12 参数修正。
 CAM_MODEL  = "FULL_OPENCV"
-CAM_PARAMS = "1393.4,1045.7,960.5,535.2,0.131,-0.870,-0.000042,0.000156,1.476,0,0,0"
+CAM_PARAMS = "3215.959993,2350.543010,1151.209315,824.769270,0.212646,-10.590256,-0.033485,0.002805,55.348940,0,0,0"
 
 # 匹配 / SfM 参数
 USE_GPU          = True

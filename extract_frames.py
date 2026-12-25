@@ -36,7 +36,7 @@ VIDEO_DIR  = os.path.join(HERE, "data", "video")     # 原始视频所在目录�
 FRAMES_DIR = os.path.join(HERE, "data", "frames_490")  # 抽帧输出目录（质检脚本的 IMG_DIR）
 VIDEO_EXT  = ("*.mp4", "*.mov", "*.avi", "*.mkv", "*.MP4", "*.MOV")
 
-FPS        = 10        # 抽帧帧率（报告 5.3：10 fps，约 50 s 素材 -> 499 帧）
+FPS        = 10        # 抽帧帧率（10 fps；实测 493 帧，0001~0493）
 JPEG_Q     = 2         # JPEG 质量（ffmpeg -q:v，2 接近无损；越大越糊，1~31）
 SCALE      = None      # 可选缩放，如 "1920:1080"；None = 保持原分辨率
 PREFIX     = "%04d"    # 输出文件名前缀：0001.jpg、0002.jpg ...（ffmpeg image2 的 %04d 写法）

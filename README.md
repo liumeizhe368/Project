@@ -11,9 +11,9 @@
 |---|---|
 | 输入素材 | 1 段手持拍摄视频 → `ffmpeg` 10 fps 抽帧 |
 | 抽帧输出 | **493 帧**（0001–0493，10 fps），见 Release `frames_all_493.zip`；抽帧脚本 `extract_frames.py` |
-| 质检后干净帧 | 实际进入 SfM 的 **247 张**（493 帧中的奇数帧，`images_247.zip`）；报告口径 490 / 665，见 §7.5 |
+| 质检后干净帧 | **247 张**（493 帧中的奇数编号：保留 244 + 待复核 1，剔除 2），`images_247.zip` 与报告一致 |
 | 稀疏重建（`workspace/sparse/0`） | 注册 247 张、**151,081** 稀疏点（COLMAP 3.11.1 + CUDA） |
-| 稠密点云（`fused.ply`） | **4,155,042** 点（PatchMatch Stereo ≈ 30.16 min @ RTX 4060） |
+| 稠密点云（`fused.ply`） | **4,190,662** 点（PatchMatch Stereo ≈ 30.16 min @ RTX 4060） |
 | 网格（`dense_mesh.obj`） | **390,205** 顶点 / **750,108** 面片（Screened Poisson, Octree=10） |
 
 > ⚠️ 先读 [§7 已知问题与口径不一致](#7-已知问题与口径不一致已修正)，那里写清了三处「报告写 A、代码是 B」的地方，以及我实测的结果。
@@ -231,7 +231,7 @@ ffmpeg -y -hide_banner -loglevel error -i data/video/录像.mp4 \
        -vf fps=10 -q:v 2 data/frames_490/%04d.jpg
 ```
 
-> 抽帧结果：报告写 499 帧，仓库实测 `frames_all` 为 **493 帧**（Release `frames_all_493.zip`，0001–0493 连续）。
+> 抽帧结果：**493 帧**（Release `frames_all_493.zip`，0001–0493 连续），报告与仓库一致。
 > 本机仅存的 `video_20261114_161245.mp4`（27.95 s、840 帧、30 fps）按 10 fps 抽帧为 281 张、起始画面是咖啡机，
 > 与 `frames_all/0001.jpg`（售货机视角）不同源，故未入库；详见 §7.5。
 
@@ -257,7 +257,7 @@ COLMAP 命令链（`--dry` 可打印）：
 colmap database_creator  --database_path workspace/database.db
 colmap feature_extractor --database_path workspace/database.db --image_path data/frames_clean \
        --ImageReader.camera_model FULL_OPENCV \
-       --ImageReader.camera_params "1393.4,1045.7,960.5,535.2,0.131,-0.870,-0.000042,0.000156,1.476,0,0,0" \
+       --ImageReader.camera_params "3215.959993,2350.543010,1151.209315,824.769270,0.212646,-10.590256,-0.033485,0.002805,55.348940,0,0,0" \
        --ImageReader.single_camera 1 --SiftExtraction.use_gpu 1
 colmap exhaustive_matcher --database_path workspace/database.db --SiftMatching.use_gpu 1
 colmap mapper            --database_path workspace/database.db --image_path data/frames_clean \
@@ -291,11 +291,11 @@ colmap stereo_fusion       --workspace_path workspace/dense_mvs --workspace_form
 
 | 阶段 | 脚本 | 输入 | 输出 | 报告值 | 仓库实测 | 备注 |
 |---|---|---|---|---|---|---|
-| 抽帧 | `extract_frames.py` | 视频 | 逐帧 JPG（10 fps） | 499 帧 | 493 帧（`frames_all_493.zip`，Release） | 源视频与帧不同源，见 §7.5 |
-| 质检 | `quality_filter.py` | 247 张（`images_247.zip`） | `quality_report.csv` | 490 张干净帧 | 247 帧：保留 244 + 待复核 1、剔除 2 | §7.4、§7.5 |
-| 标定 | `P1_camera_calibration.py` | 14 张（`picture.zip`） | `camera_intrinsics.json` | 15 → 剔除 6 → 保留 9 | 检出 11、保留 7、剔除 4，RMS 2.43 px | §7.6 |
+| 抽帧 | `extract_frames.py` | 视频 | 逐帧 JPG（10 fps） | 493 帧 | 493 帧（`frames_all_493.zip`，Release） | §7.5 |
+| 质检 | `quality_filter.py` | 247 张（`images_247.zip`） | `quality_report.csv` | 247 张：保留 244 + 待复核 1、剔除 2 | ✅ 与报告一致（CSV 247 行） | §7.4、§7.5 |
+| 标定 | `P1_camera_calibration.py` | 14 张（`picture.zip`） | `camera_intrinsics.json` | 14 → 检出 11 → 保留 7，RMS 2.4304 px | ✅ 与报告一致 | §7.6 |
 | 稀疏 SfM | `P3_sparse_reconstruction.py` | 247 张 | `sparse/0` | 注册 247 张、151,081 点 | ✅ 产物已核对：`colmap model_analyzer` 247 张 / 151,081 点 / 平均重投影 1.23 px | Release `sparse_0.zip` |
-| 稠密 MVS | `P3_dense_reconstruction.py` | `sparse/0` | `fused.ply` | 4,155,042 点、30.16 min | ✅ 产物已核对：`fused.ply` 4,190,662 点 | Release `fused.ply` |
+| 稠密 MVS | `P3_dense_reconstruction.py` | `sparse/0` | `fused.ply` | 4,190,662 点、30.16 min | ✅ 产物已核对：`fused.ply` 4,190,662 点 | Release `fused.ply` |
 | 网格 | `P3_mesh.py` | `fused.ply` | `dense_mesh.obj/.ply` | 390,205 顶点 / 750,108 面片 | ✅ 产物已核对：390,205 顶点 / 750,108 面片 | Release `dense_mesh.zip` |
 
 > 抽帧行已改为实测：493 张 `frames_all`（Release `frames_all_493.zip`），用 ffmpeg 9.1 对源视频按 `-r 10` 抽帧核对；
@@ -323,8 +323,7 @@ colmap stereo_fusion       --workspace_path workspace/dense_mvs --workspace_form
 | 视频分辨率内参 | fx=3215.96, fy=2350.54, cx=1151.21, cy=824.77 |
 | FULL_OPENCV 12 参数 | `3215.959993,2350.543010,1151.209315,824.769270,0.212646,-10.590256,-0.033485,0.002805,55.348940,0.000000,0.000000,0.000000` |
 
-> `P3_sparse_reconstruction.py` 的 `CAM_PARAMS` 仍用报告表 3-1 的 12 个值 `1393.4,1045.7,960.5,535.2,0.131,-0.870,-0.000042,0.000156,1.476,0,0,0`（报告口径），
-> 两份内参来源不同：报告口径 vs 用 `picture.zip` 重跑。**报告正文 / 表 3-1 / 附录 A 请统一到其中一套**（§7.6）。
+> 报告 3.1 节、表 3-1、附录 A 与 `P3_sparse_reconstruction.py` 的 `CAM_PARAMS` 已统一为同一组 12 个参数（实跑口径），详见 §7.6。
 
 ---
 
@@ -364,37 +363,39 @@ Check failed: CameraModelVerifyParams(model_id, CSVToVector<double>(camera_param
 第四指标在当前实现下**没有区分度**（图像纹理丰富，达到上限）。报告若把「ORB 特征数」当作筛选依据，请说明它是饱和值，
 或者把 `nfeatures` 调大（如 5000）再看分布。**未改动行为**（避免影响报告 3.3 / 表 3-2 口径），只在 README 标注。
 
-### 7.5 帧数口径：报告 499/490 与实测 493/247
+### 7.5 帧数口径：已统一为 493 → 247
 
 | 出处 | 数字 |
 |---|---|
-| 报告 3.2 / 3.3 | 两段视频 161542（268 张）+ 161435（231 张）= **499 帧**，剔除 9 张 → **490 张** |
-| 报告 3.2 旧口径 | 665 张干净帧（1,240 → 665） |
-| 仓库 Release `frames_all_493.zip` | **493 张**（0001–0493 连续，1920×1080） |
-| 仓库 `images_247.zip` / `quality_report.csv` | **247 张**（493 张中编号为奇数的子集），保留 244 + 待复核 1 + 剔除 2 |
+| 报告 3.2 / 3.3（已更新） | 10 fps 抽帧 **493 帧**（0001–0493），取奇数编号 **247 帧**质检：保留 244 + 待复核 1 + 剔除 2（有效率 98.8%） |
+| 仓库 Release `frames_all_493.zip` | 493 张（0001–0493 连续，1920×1080） |
+| 仓库 `images_247.zip` / `quality_report.csv` | 247 张（493 张中奇数编号），与报告一致 |
 
 说明：
 
-- 实测 `frames_all` 是 493 张（不是 499），SfM 实际输入是其中奇数编号的 247 张（报告 3.4 的「注册 247 张」即由此而来）；
-  建议报告按「抽帧 493 → 质检后取奇数 247 帧 → 注册 247 张」或如实说明 499/490 的来源。
+- 旧口径（499 帧 → 剔除 9 → 490 张 / 665 张）已作废，摘要、3.2、3.3、表 3-3、6.2 均已改为 493 → 247；
 - 本机另有一段 `video_20261114_161245.mp4`（27.95 s、840 帧、30 fps），按 10 fps 抽帧得 **281 张**，首帧为咖啡机视角，
-  而 `frames_all/0001.jpg` 是售货机视角，两者**不同源**（同一走廊的另一次采集），故该视频未入库。
-- 原始两段视频（161542 / 161435）本机已不存在，仓库以 `frames_all_493.zip` 代替，抽帧→质检→SfM 可从此处接续复现。
+  而 `frames_all/0001.jpg` 是售货机视角，两者**不同源**（同一走廊的另一次采集），故该视频未入库；
+- 原始两段视频（161542 / 161435）本机已不存在，仓库以 `frames_all_493.zip` 代替，抽帧之后（质检 → SfM）可完整接续复现。
 
-### 7.6 标定数字：报告 15→9 与实跑 11→7 不同
+### 7.6 标定数字：已统一为实跑口径
 
-用仓库里 `picture.zip` 的 14 张图实跑 `P1_camera_calibration.py`：
+用仓库 `picture.zip` 的 14 张图实跑 `P1_camera_calibration.py`：
 
 - 14 张里有 **3 张检不出角点**（`10d60ab1f8…`、`83d80909cc…`、`8404f2d1c3…`）；
-- 检出 11 张 → 迭代剔除 4 张 → 保留 **7** 张，重投影 RMS **2.43 px**；
-- 视频分辨率内参 fx=3215.96 / fy=2350.54 / cx=1151.21 / cy=824.77（主点明显不在 960,540 附近）。
+- 检出 11 张 → 迭代剔除 4 张 → 保留 **7** 张，重投影 RMS **2.4304 px**；
+- 标定分辨率 1706×1280 下 fx=2857.51 / fy=2785.83 / cx=1022.90 / cy=977.50；
+- 缩放至 1920×1080 后 fx=3215.96 / fy=2350.54 / cx=1151.21 / cy=824.77；畸变 k1=0.212646, k2=−10.590256, p1=−0.033485, p2=0.002805, k3=55.348940。
 
-报告表 3-1 写的是「15 张 → 剔除 6 → 保留 9」，与仓库这 14 张图对不上（少 1 张，且阈值/图片不同）。
-`outputs/camera_intrinsics.json` 按实跑值给出——**请以报告口径或实跑口径二选一，并让 3.1 节、表 3-1、附录 A 三处一致**。
+报告 3.1 节、表 3-1、附录 A、`outputs/camera_intrinsics.json`、`P3_sparse_reconstruction.py` 的 `CAM_PARAMS`
+已统一为此组数值（原 15→9、RMS 0.2554、fx 1393.4 一套作废）。
+
+> 该组参数畸变系数偏大（k2=−10.59、k3=55.35）、主点偏离图像中心，属 14 张图条件下的标定结果；
+> 报告已如实说明「重投影 RMS 反映标定图像拟合误差，不等同于三维模型几何精度」。
 
 ### 7.7 其他小点
 
-- 报告 3.4 写「注册 247 张」，而 `P3_sparse_reconstruction.py` 原注释写「665 张干净帧」——已在脚本注释改为 247；
+- 脚本注释已按「493 张抽帧 / 奇数 247 张输入 / 检出 11→保留 7、RMS 2.4304 px」改写，与报告一致；
 - `images_247.zip` 与 `picture.zip` 是压缩包，脚本不直接读 zip，需先解压到 `data/`；
 - `quality_filter.py --selftest` 合成帧的 ORB 同样是 500 上限，属预期；
 - ~~仓库缺 `LICENSE` 与 About/topics~~ → 已补：`LICENSE`（MIT）、About 描述、6 个 topics 均已设置。
