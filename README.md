@@ -1,7 +1,15 @@
 # Project · 基于视频的帧质量筛选与三维重建
 
+[![CI](https://github.com/liumeizhe368/Project/actions/workflows/ci.yml/badge.svg)](https://github.com/liumeizhe368/Project/actions/workflows/ci.yml)
+
 > 课程项目仓库：**从一段手持视频出发，抽帧 → 帧质量筛选 → 相机标定 → 稀疏 SfM → 稠密 MVS → 网格化**，
 > 全流程脚本 + 可复现产物都在这里。对应课程报告的 3.1 / 3.3 / 3.4 / 3.5 / 3.6 与 5.3 节。
+
+### 效果预览
+
+| 稀疏点云与相机轨迹（COLMAP SfM，247 张 / 151,081 点） | 稠密网格模型（MeshLab，390,205 顶点 / 750,108 面片） |
+|---|---|
+| ![COLMAP 稀疏点云与相机轨迹](docs/screenshots/fig3_sparse_pointcloud_cameras.png) | ![MeshLab 最终稠密网格](docs/screenshots/fig4_dense_mesh_meshlab.png) |
 
 ---
 
@@ -34,6 +42,8 @@
 | `P3_mesh.py` | **网格化**：法线估计 → Screened Poisson → 删除小连通域 → `dense_mesh.obj/.ply`（支持 `--simplify-faces` 导出简化版） | 3.6 / 图 3-3 |
 | `run_all.py` | **全流程调度**：一键串联 1–6 阶段（支持 `--from` / `--to` / `--dry` / `--check`） | — |
 | `requirements.txt` | **Python 依赖清单**：`opencv-python` / `numpy` / `pymeshlab` 及外部工具说明 | — |
+| `docs/screenshots/` | **重建效果预览图**：稀疏点云与相机轨迹、MeshLab 最终网格（已内嵌到本页顶部） | 图 3 / 图 4 |
+| `.github/workflows/ci.yml` | **GitHub Actions CI**：自动语法检查、两个 `--selftest`、`run_all.py --dry` 与 12 参数校验 | — |
 | `images_247.zip` | 247 张原始帧（稀疏重建实际用到的那些） | — |
 | `picture.zip` | 14 张棋盘格标定图（1706×1280） | — |
 | `VIDEO.zip` | 2 段原始视频（压缩版，约 5.5 MB）：`43d4864e….mp4`（26.63 s / 1280×720）+ `560a47e1….mp4`（23.00 s / 960×540） | — |

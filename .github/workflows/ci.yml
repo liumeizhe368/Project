@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install core dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install opencv-python-headless numpy
+
+      - name: Syntax check all Python scripts
+        run: |
+          python -m py_compile extract_frames.py quality_filter.py P1_camera_calibration.py P3_sparse_reconstruction.py P3_dense_reconstruction.py P3_mesh.py run_all.py
+
+      - name: Self-test quality_filter.py
+        run: python quality_filter.py --selftest
+
+      - name: Self-test P1_camera_calibration.py
+        run: python P1_camera_calibration.py --selftest --scale-mode crop
+
+      - name: Dry-run full pipeline orchestrator
+        run: python run_all.py --from quality --to mesh --dry --step 2 --simplify-faces 50000
+
+      - name: Validate outputs/camera_intrinsics.json has 12 FULL_OPENCV params
+        run: |
+          python -c "import json; d=json.load(open('outputs/camera_intrinsics.json', encoding='utf-8')); params=[p for p in d['colmap_full_opencv_params'].split(',') if p.strip()]; assert len(params)==12, f'expected 12, got {len(params)}'; print('OK: 12 params verified')"
