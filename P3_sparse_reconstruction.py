@@ -3,11 +3,10 @@
 P3 稀疏重建 —— COLMAP 增量式 SfM（Structure-from-Motion）
 ==================================================
 负责人：刘美喆（质检与重建：SfM 稀疏重建）
-对应报告：3.4 节 + 表 3-3
 
-前提：已完成 P1 标定（outputs/camera_intrinsics.json）+ 质检（images_247.zip 或 data/frames_clean）。
+前提：已完成 P1 标定（outputs/camera_intrinsics.json）+ 准备重建帧（images_247.zip 解压至 data/frames_clean，共 247 张奇数帧）。
 
-流程（对应报告 3.4）：
+流程：
   特征提取（固定内参 + single_camera + FULL_OPENCV）
   → 穷举匹配 → 增量式 SfM（三角化 + BA）
   输出稀疏点云 + 相机轨迹（实测：注册 247 张、151,081 稀疏点）
@@ -178,7 +177,7 @@ def main():
     print("内参来源：%s（%s，共 %d 个参数）" % (params_src, args.cam_model, n_params))
 
     run(exe + ["database_creator", "--database_path", db],
-        "3.4.1 建立特征数据库", dry=args.dry)
+        "1/4 建立特征数据库", dry=args.dry)
 
     run(exe + [
         "feature_extractor",
@@ -188,13 +187,13 @@ def main():
         "--ImageReader.camera_params", cam_params,
         "--ImageReader.single_camera", "1" if single_camera else "0",
         "--SiftExtraction.use_gpu", "1" if use_gpu else "0",
-    ], "3.4.2 特征提取（固定内参 / single_camera / GPU）", dry=args.dry)
+    ], "2/4 特征提取（固定内参 / single_camera / GPU）", dry=args.dry)
 
     run(exe + [
         "exhaustive_matcher",
         "--database_path", db,
         "--SiftMatching.use_gpu", "1" if use_gpu else "0",
-    ], "3.4.3 特征匹配（穷举 / GPU）", dry=args.dry)
+    ], "3/4 特征匹配（穷举 / GPU）", dry=args.dry)
 
     run(exe + [
         "mapper",
@@ -202,7 +201,7 @@ def main():
         "--image_path", args.images,
         "--output_path", sparse,
         "--Mapper.min_num_matches", str(args.min_num_matches),
-    ], "3.4.4 增量式 SfM 稀疏重建（注册 + BA）", dry=args.dry)
+    ], "4/4 增量式 SfM 稀疏重建（注册 + BA）", dry=args.dry)
 
     if not args.dry:
         print("\n完成。稀疏模型在 %s（cameras.bin / images.bin / points3D.bin）" % sparse0)

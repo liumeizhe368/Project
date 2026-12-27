@@ -4,12 +4,12 @@
 ========================================================================
 用途：
   按顺序调用本仓库的 6 个脚本，支持分阶段起止（--from / --to）、
-  命令预览（--dry）、环境检查（--check）以及与报告一致的奇数帧采样（--step 2）。
+  命令预览（--dry）、环境检查（--check）以及奇数帧采样（--step 2 --keep-all）。
 
 运行示例：
-  python run_all.py --dry                              # 预览全部 6 个阶段的命令
-  python run_all.py --from quality --to mesh --dry     # 跳过抽帧，预览后续阶段
-  python run_all.py --from quality --step 2 --copy     # 从已有 493 帧中取奇数 247 帧并质检
+  python run_all.py --dry                                        # 预览全部 6 个阶段的命令
+  python run_all.py --from quality --to mesh --dry               # 跳过抽帧，预览后续阶段
+  python run_all.py --from quality --step 2 --copy --keep-all    # 从 493 帧中取全部 247 张奇数帧质检并用于重建
   python run_all.py --from sparse --simplify-faces 50000
 """
 
@@ -55,6 +55,8 @@ def build_stage_commands(args):
         c += ["--orb-features", str(args.orb_features)]
     if args.copy:
         c.append("--copy")
+    if args.keep_all:
+        c.append("--keep-all")
     cmds.append(("quality", "2. 帧质量筛选 (quality_filter.py)", c))
 
     # 3. calib
@@ -143,9 +145,11 @@ def main():
     ap.add_argument("--step", type=int, default=1, help="质检隔帧采样步长（--step 2 即取奇数帧 0001/0003/...）")
     ap.add_argument("--threshold", type=float, default=None, help="质检清晰度阈值")
     ap.add_argument("--orb-features", type=int, default=None, help="ORB 最大特征点数")
-    ap.add_argument("--copy", action="store_true", help="质检后自动复制保留帧到 clean 目录")
+    ap.add_argument("--copy", action="store_true", help="质检后自动复制帧到 clean 目录")
+    ap.add_argument("--keep-all", action="store_true",
+                    help="配合 --copy：复制采样后的全部帧（例如保留全部 247 张奇数帧进入重建）")
     ap.add_argument("--scale-mode", choices=["stretch", "crop"], default=None,
-                    help="标定内参跨分辨率缩放模式（stretch=兼容旧口径，crop=等比裁切推荐）")
+                    help="标定内参跨分辨率缩放模式（stretch=按宽高独立缩放，crop=等比裁切推荐）")
     ap.add_argument("--overwrite-db", action="store_true", help="稀疏重建时覆盖已存在的 database.db")
     ap.add_argument("--gpu-index", type=int, default=None, help="稠密重建 GPU 编号（-1 自动，-2 CPU）")
     ap.add_argument("--max-image-size", type=int, default=None, help="稠密重建最大图像边长")

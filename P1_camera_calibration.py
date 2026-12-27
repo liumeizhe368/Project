@@ -3,7 +3,6 @@
 P1 相机标定 —— 张正友棋盘格标定法
 ==================================================
 负责人：刘钰萱（标定与采集：相机标定、内参缩放）
-对应报告：3.1 节 + 表 3-1
 
 路径配置：脚本默认读同目录 data/calib（标定图），结果写 outputs/camera_intrinsics.json；
 都可用环境变量（CALIB_DIR / CALIB_OUT）或命令行 --img-dir / --out 覆盖。
@@ -13,11 +12,11 @@ P1 相机标定 —— 张正友棋盘格标定法
   2. OpenCV 检测角点 + 亚像素精化
   3. 迭代剔除重投影误差大的坏样本
   4. 计算内参 / 畸变系数 / 重投影 RMS，并检查异常值（fx/fy 比例、大畸变、高 RMS）
-  5. 内参跨分辨率缩放（支持 stretch=兼容报告旧口径 / crop=等比中心裁切推荐）
+  5. 内参跨分辨率缩放（支持 stretch=按宽高独立缩放 / crop=等比中心裁切推荐）
   6. 导出 JSON + COLMAP FULL_OPENCV 12 参数
 
 运行示例：
-  python P1_camera_calibration.py                                      # 默认 stretch 兼容旧口径
+  python P1_camera_calibration.py                                      # 默认 stretch（按宽高独立缩放）
   python P1_camera_calibration.py --scale-mode crop                    # 4:3 -> 16:9 推荐等比裁切缩放
   python P1_camera_calibration.py --img-dir data/calib --out outputs/camera_intrinsics.json
   python P1_camera_calibration.py --pattern 8x5 --square-mm 22 --video-size 1920x1080
@@ -41,11 +40,11 @@ HERE      = os.path.dirname(os.path.abspath(__file__))
 IMG_DIR   = os.environ.get("CALIB_DIR", os.path.join(HERE, "data", "calib"))
 IMG_EXT   = ("*.png", "*.jpg", "*.jpeg")
 
-# 标定板规格（报告：9×6 棋盘格，内角点 8×5，格边长 22 mm）
+# 标定板规格（9×6 棋盘格，内角点 8×5，格边长 22 mm）
 PATTERN   = (8, 5)       # 内角点数量 (列, 行)
 SQUARE_MM = 22.0
 
-# 标定图默认尺寸 / 目标视频分辨率（报告表 3-1）
+# 标定图默认尺寸 / 目标视频分辨率
 CALIB_W, CALIB_H = 1706, 1280
 VIDEO_W, VIDEO_H = 1920, 1080
 
@@ -72,7 +71,7 @@ def parse_args():
     ap.add_argument("--square-mm", type=float, default=SQUARE_MM, help="棋盘格边长 mm（默认 %.1f）" % SQUARE_MM)
     ap.add_argument("--video-size", default="%dx%d" % (VIDEO_W, VIDEO_H), help="目标视频分辨率，如 1920x1080")
     ap.add_argument("--scale-mode", choices=("stretch", "crop"), default="stretch",
-                    help="跨分辨率缩放模式：stretch=按 x/y 独立缩放（兼容报告旧口径）；crop=等比缩放并假设中心裁切（4:3->16:9 推荐）")
+                    help="跨分辨率缩放模式：stretch=按 x/y 独立缩放；crop=等比缩放并假设中心裁切（4:3->16:9 推荐）")
     ap.add_argument("--min-keep", type=int, default=MIN_KEEP, help="迭代剔除最少保留张数（默认 %d）" % MIN_KEEP)
     ap.add_argument("--max-reject", type=int, default=MAX_REJECT, help="迭代剔除最多剔除张数（默认 %d）" % MAX_REJECT)
     ap.add_argument("--selftest", action="store_true", help="生成合成棋盘格自测")
@@ -131,7 +130,7 @@ def iterative_calibrate(objects, image_points, image_size,
 
 def scale_intrinsics(mtx, dist, size=None, video_size=(VIDEO_W, VIDEO_H), mode="stretch"):
     """内参跨分辨率缩放。
-    - stretch：x 乘 width 比例，y 乘 height 比例（兼容报告旧口径，但非等比时会导致 fx != fy）。
+    - stretch：x 乘 width 比例，y 乘 height 比例（非等比时会导致 fx != fy）。
     - crop：假设视频模式是对标定传感器画幅做等比缩放 + 中心裁切（4:3 -> 16:9 常见），保持像素长宽比。
     """
     cw, ch = size if size else (CALIB_W, CALIB_H)

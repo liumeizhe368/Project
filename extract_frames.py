@@ -3,11 +3,10 @@
 抽帧脚本 —— 视频 -> 逐帧图像（ffmpeg，固定帧率 10 fps）
 ==================================================
 负责人：刘钰萱（立项与环境搭建 / 标定与采集：抽帧）
-对应报告：5.3 节（抽帧命令）
 
 用途：
   把 data/video/ 下的视频按固定帧率抽成逐帧 JPG，供 quality_filter.py 质检。
-  报告 5.3 只给了一句 ffmpeg 命令，这里把它落成可复现的脚本：
+  主要特性：
   - 自动探测系统 ffmpeg（PATH 或环境变量 FFMPEG）；没有 ffmpeg 时给出安装提示
   - 支持 --dry 只打印命令、--fps 自定义帧率、--start / --duration 截取片段
   - 输出文件名自动补齐为 0001.jpg / 0003.jpg ...（与 images_247.zip 一致）
@@ -146,7 +145,7 @@ def main():
         print("\n[dry-run] 未实际执行。去掉 --dry 正式运行。")
     else:
         print("\n完成。输出目录：%s（%d 张）" % (args.out, count_frames(args.out)))
-        print("下一步：确认文件名/张数（如与报告不一致，用 --start/--duration 截取片段），")
+        print("下一步：确认输出帧文件名与张数（如需截取片段可用 --start/--duration），")
         print("然后运行 quality_filter.py 做四指标质检。")
     return 0
 

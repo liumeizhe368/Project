@@ -35,7 +35,7 @@ jobs:
         run: python P1_camera_calibration.py --selftest --scale-mode crop
 
       - name: Dry-run full pipeline orchestrator
-        run: python run_all.py --from quality --to mesh --dry --step 2 --simplify-faces 50000
+        run: python run_all.py --from quality --to mesh --dry --step 2 --copy --keep-all --simplify-faces 50000
 
       - name: Validate outputs/camera_intrinsics.json has 12 FULL_OPENCV params
         run: |

@@ -3,11 +3,10 @@
 P3 稠密重建 —— COLMAP MVS（多视图立体）
 ==================================================
 负责人：刘美喆（质检与重建：MVS 稠密重建）
-对应报告：3.5 节 + 表 3-3
 
 前提：已完成 P3 稀疏重建，得到稀疏模型 workspace/sparse/0（相机位姿）。
 
-流程（对应报告 3.5）：
+流程：
   Undistort → PatchMatch Stereo → Stereo Fusion
   输出 workspace/dense_mvs/fused.ply（实测 4,190,662 点，GPU 约 30.16 min @ RTX 4060）
 
@@ -35,7 +34,7 @@ COLMAP_ENV = os.environ.get("COLMAP_EXE", _COLMAP_DEFAULT)
 ROOT_DEFAULT   = os.environ.get("WORKSPACE", os.path.join(HERE, "workspace"))
 IMAGES_DEFAULT = os.environ.get("FRAMES_DIR", os.path.join(HERE, "data", "frames_clean"))
 
-# PatchMatch Stereo 参数（报告：GPU 加速，约 30 min）
+# PatchMatch Stereo 参数（GPU 加速，实测约 30 min）
 GPU_INDEX_DEFAULT        = -1          # -1=自动选择 GPU；-2=纯 CPU；0=第一块 GPU
 GEOM_CONSISTENCY_DEFAULT = True        # 几何一致性校验（提升精度，耗时更长）
 MAX_IMAGE_SIZE_DEFAULT   = 2000        # 图像最大边长限制；-1 表示不限制
@@ -138,7 +137,7 @@ def main():
         "--output_path", dense,
         "--output_type", "COLMAP",
         "--max_image_size", str(args.max_image_size),
-    ], "3.5.1 图像去畸变（Undistort）", dry=args.dry)
+    ], "1/3 图像去畸变（Undistort）", dry=args.dry)
 
     run(exe + [
         "patch_match_stereo",
@@ -147,7 +146,7 @@ def main():
         "--PatchMatchStereo.gpu_index", str(args.gpu_index),
         "--PatchMatchStereo.geom_consistency", "1" if geom_consistency else "0",
         "--PatchMatchStereo.max_image_size", str(args.max_image_size),
-    ], "3.5.2 PatchMatch Stereo 稠密匹配（GPU，约 30 min）", dry=args.dry)
+    ], "2/3 PatchMatch Stereo 稠密匹配（GPU，约 30 min）", dry=args.dry)
 
     run(exe + [
         "stereo_fusion",
@@ -155,7 +154,7 @@ def main():
         "--workspace_format", "COLMAP",
         "--input_type", "geometric" if geom_consistency else "photometric",
         "--output_path", fused,
-    ], "3.5.3 深度融合（Stereo Fusion -> 稠密点云）", dry=args.dry)
+    ], "3/3 深度融合（Stereo Fusion -> 稠密点云）", dry=args.dry)
 
     if not args.dry:
         size_mb = os.path.getsize(fused) / 1024 / 1024 if os.path.isfile(fused) else 0

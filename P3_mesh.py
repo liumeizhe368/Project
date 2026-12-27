@@ -1,17 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-P3 网格化 —— 稠密点云 -> 网格模型（对应报告 3.6 节 / 图 3-3）
+P3 网格化 —— 稠密点云 -> 网格模型（Screened Poisson）
 ==================================================
 负责人：刘美喆（质检与重建：网格化）
-对应报告：3.6 节 + 图 3-3（390,205 顶点 / 750,108 面片）
 
 前提：已运行 P3_dense_reconstruction.py 得到 fused.ply（稠密点云）。
 
-流程（报告 3.6）：
+流程：
   1) Compute normals for point sets，K = 50 邻域
   2) Surface Reconstruction: Screened Poisson，Octree Depth = 10
   3) Delete All Small Connected Components（清除游离碎片）
-  4) 导出 dense_mesh.obj（+ 可选 .ply）
+  4) 导出 dense_mesh.obj（实测 390,205 顶点 / 750,108 面片，+ 可选 .ply）
   5) （可选）Quadric Edge Collapse Decimation 导出简化版 dense_mesh_simplified.obj
 
 运行示例：
@@ -32,8 +31,8 @@ HERE            = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR_DEFAULT = os.environ.get("MESH_DIR", os.path.join(HERE, "workspace", "dense_mvs"))
 FUSED_DEFAULT   = os.environ.get("FUSED_PLY", os.path.join(OUT_DIR_DEFAULT, "fused.ply"))
 
-NORMAL_K            = 50     # 法线估计邻域（报告 3.6）
-OCTREE_DEPTH        = 10     # Screened Poisson 八叉树深度（报告 3.6）
+NORMAL_K            = 50     # 法线估计邻域 K
+OCTREE_DEPTH        = 10     # Screened Poisson 八叉树深度
 SAMPLES_PER_NODE    = 1.5    # Poisson samplespernode
 MIN_COMPONENT_FACES = 25     # 小连通域剔除阈值（面片数）
 SIMPLIFY_FACES      = None   # 可选简化目标面片数，如 50000

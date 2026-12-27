@@ -3,9 +3,8 @@
 帧质量筛选 —— 四指标量化质检 + 人工复核
 ==================================================
 负责人：刘美喆（质检与重建：帧质量筛选）
-对应报告：3.3 节 + 表 3-2
 
-方法（报告 3.3）：
+指标说明：
   清晰度 = 拉普拉斯算子方差（剔除运动模糊/失焦帧，剔除线 < 100）
   亮度   = 灰度均值（可选阈值剔除过曝/欠曝帧）
   对比度 = 灰度标准差（可选阈值识别光照不足）
@@ -16,7 +15,8 @@
 
 运行示例：
   python quality_filter.py                              # 筛选 data/frames_490 全部帧
-  python quality_filter.py --step 2 --copy              # 从 493 帧中取奇数编号 247 帧并复制保留帧
+  python quality_filter.py --step 2 --copy --keep-all   # 从 493 帧中取全部 247 张奇数帧复制到 data/frames_clean
+  python quality_filter.py --step 2 --copy              # 取奇数编号 247 帧并仅复制未标记剔除的帧
   python quality_filter.py --orb-features 5000          # 提高 ORB 上限以获得特征数区分度
   python quality_filter.py --min-brightness 40 --max-brightness 215 --min-contrast 20
   python quality_filter.py --selftest                   # 生成合成帧自测（含清晰/模糊两类）
@@ -46,7 +46,7 @@ COPY_TO    = os.environ.get("CLEAN_DIR", os.path.join(HERE, "data", "frames_clea
 SHARP_THRESH = 100.0      # 清晰度剔除线：拉普拉斯方差 < 此值判为模糊
 BORDER_LO    = 105.0      # 边缘区间下限（需人工复核）
 BORDER_HI    = 119.0      # 边缘区间上限
-ORB_DEFAULT  = 500        # 默认 500（与报告口径一致；纹理丰富时易饱和，可用 --orb-features 5000）
+ORB_DEFAULT  = 500        # 默认 500（高分辨率纹理丰富时易饱和，可用 --orb-features 5000）
 # ================================================
 
 
@@ -55,7 +55,9 @@ def parse_args():
     ap.add_argument("--img-dir", default=IMG_DIR, help="待筛选图像目录（默认 %s）" % IMG_DIR)
     ap.add_argument("--out", default=REPORT_CSV, help="输出 CSV 路径（默认 %s）" % REPORT_CSV)
     ap.add_argument("--copy-to", default=COPY_TO, help="保留帧复制目标目录（配合 --copy）")
-    ap.add_argument("--copy", action="store_true", help="把保留帧复制到 --copy-to 目录")
+    ap.add_argument("--copy", action="store_true", help="把帧复制到 --copy-to 目录（默认仅复制未剔除帧，配合 --keep-all 复制全部采样帧）")
+    ap.add_argument("--keep-all", action="store_true",
+                    help="配合 --copy 使用：复制采样后的全部帧（如保留全部 247 张奇数帧进入三维重建）")
     ap.add_argument("--threshold", type=float, default=SHARP_THRESH,
                     help="清晰度剔除线（默认 %.1f）" % SHARP_THRESH)
     ap.add_argument("--border-lo", type=float, default=BORDER_LO,
@@ -230,13 +232,17 @@ def main():
 
     if args.copy:
         os.makedirs(outdir, exist_ok=True)
-        keep_names = {r["filename"] for r in rows if not r["verdict"].startswith("剔除")}
+        if args.keep_all:
+            keep_names = {r["filename"] for r in rows}
+        else:
+            keep_names = {r["filename"] for r in rows if not r["verdict"].startswith("剔除")}
         for p in paths:
             if os.path.basename(p) in keep_names:
                 dst = os.path.join(outdir, os.path.basename(p))
                 if os.path.abspath(p) != os.path.abspath(dst):
                     shutil.copy2(p, dst)
-        print("  干净帧已复制到 %s（%d 张）" % (outdir, len(keep_names)))
+        label = "全部采样帧" if args.keep_all else "筛选后保留帧"
+        print("  %s已复制到 %s（%d 张）" % (label, outdir, len(keep_names)))
 
     print("\n完成。方法论要点：自动阈值须配合人工抽检，防止误删边缘分数的有效帧。")
     return 0
