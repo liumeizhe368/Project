@@ -27,11 +27,13 @@
 | 文件 | 作用 | 对应报告 |
 |---|---|---|
 | `extract_frames.py` | **抽帧**：视频 → 逐帧 JPG（10 fps，ffmpeg） | 5.3 |
-| `quality_filter.py` | **帧质量筛选**：清晰度（Laplacian 方差）/ 亮度 / 对比度 / ORB 特征数四指标 + 人工复核区间 → 输出 `quality_report.csv` | 3.3 / 表 3-2 |
-| `P1_camera_calibration.py` | **相机标定**：张正友棋盘格 + 迭代剔除坏样本 + 跨分辨率缩放 → `outputs/camera_intrinsics.json`（含 COLMAP `FULL_OPENCV` 12 参数） | 3.1 / 表 3-1 |
-| `P3_sparse_reconstruction.py` | **稀疏重建**：COLMAP 特征提取 → 穷举匹配 → 增量式 SfM → `workspace/sparse/0` | 3.4 / 表 3-3 |
+| `quality_filter.py` | **帧质量筛选**：清晰度（Laplacian 方差）/ 亮度 / 对比度 / ORB 特征数四指标 + 隔帧采样（`--step 2`）+ 可选四指标阈值 + 人工复核区间 → 输出 `quality_report.csv` | 3.3 / 表 3-2 |
+| `P1_camera_calibration.py` | **相机标定**：张正友棋盘格 + 分辨率一致性校验 + 迭代剔除坏样本 + 跨分辨率缩放（`--scale-mode stretch/crop`）→ `outputs/camera_intrinsics.json`（含 COLMAP `FULL_OPENCV` 12 参数） | 3.1 / 表 3-1 |
+| `P3_sparse_reconstruction.py` | **稀疏重建**：自动读取 `outputs/camera_intrinsics.json` → COLMAP 特征提取 → 穷举匹配 → 增量式 SfM → `workspace/sparse/0` | 3.4 / 表 3-3 |
 | `P3_dense_reconstruction.py` | **稠密重建**：Undistort → PatchMatch Stereo → Stereo Fusion → `fused.ply` | 3.5 / 表 3-3 |
-| `P3_mesh.py` | **网格化**：法线估计 → Screened Poisson → 删除小连通域 → `dense_mesh.obj/.ply` | 3.6 / 图 3-3 |
+| `P3_mesh.py` | **网格化**：法线估计 → Screened Poisson → 删除小连通域 → `dense_mesh.obj/.ply`（支持 `--simplify-faces` 导出简化版） | 3.6 / 图 3-3 |
+| `run_all.py` | **全流程调度**：一键串联 1–6 阶段（支持 `--from` / `--to` / `--dry` / `--check`） | — |
+| `requirements.txt` | **Python 依赖清单**：`opencv-python` / `numpy` / `pymeshlab` 及外部工具说明 | — |
 | `images_247.zip` | 247 张原始帧（稀疏重建实际用到的那些） | — |
 | `picture.zip` | 14 张棋盘格标定图（1706×1280） | — |
 | `outputs/` | **实测产物**：`camera_intrinsics.json`、`quality_report.csv`（小文件直接入库） | 附录 A/B |
@@ -88,7 +90,9 @@ extract_frames.py  →  quality_filter.py  →  P1_camera_calibration.py
 一键安装（Python 侧）：
 
 ```bash
-pip install opencv-python numpy pymeshlab
+pip install -r requirements.txt
+# 或直接安装：
+# pip install opencv-python numpy pymeshlab
 # 本机 dip 环境实测：
 #   "D:/Anaconda/Scripts/conda.exe" run -n dip python -m pip install opencv-python numpy pymeshlab \
 #       -i https://pypi.tuna.tsinghua.edu.cn/simple
@@ -110,25 +114,31 @@ COLMAP 3.11.1 with CUDA：从 <https://github.com/colmap/colmap/releases> 下载
 #    data/calib/*.jpg        标定图（可直接解压 picture.zip）
 #    data/frames_490/*.jpg   抽帧结果（可直接解压 images_247.zip，或先做第 1 步）
 
+# 0.5) 也可使用一键调度脚本预览或顺序运行全部阶段：
+python run_all.py --dry
+python run_all.py --from quality --step 2 --copy --simplify-faces 50000
+
 # 1) 抽帧（10 fps）
 python extract_frames.py                              # 默认读 data/video → 写 data/frames_490
 python extract_frames.py --video 录像.mp4 --start 00:00:05 --duration 30
 python extract_frames.py --dry                        # 只打印 ffmpeg 命令
 
 # 2) 帧质量筛选
-python quality_filter.py                              # → outputs/quality_report.csv
-python quality_filter.py --copy                       # 同时把保留帧复制到 data/frames_clean
+python quality_filter.py --step 2                     # 从 493 帧取奇数编号 247 帧 → outputs/quality_report.csv
+python quality_filter.py --step 2 --copy              # 同时把保留帧复制到 data/frames_clean
+python quality_filter.py --orb-features 5000          # 提高 ORB 上限以获得特征数区分度
 python quality_filter.py --selftest                   # 合成帧自测（无需真实数据）
 
 # 3) 相机标定
-python P1_camera_calibration.py                       # 读 data/calib → outputs/camera_intrinsics.json
+python P1_camera_calibration.py                       # 读 data/calib → outputs/camera_intrinsics.json（stretch 兼容旧口径）
+python P1_camera_calibration.py --scale-mode crop     # 4:3→16:9 推荐等比裁切缩放
 python P1_camera_calibration.py --selftest            # 合成棋盘格自测
-#    把 JSON 里的 colmap_full_opencv_params（12 个）填进 P3_sparse_reconstruction.py 的 CAM_PARAMS
+#    P3_sparse_reconstruction.py 会自动优先读取 outputs/camera_intrinsics.json
 
 # 4) 稀疏重建（COLMAP）
 python P3_sparse_reconstruction.py --dry              # 先看会跑哪些命令
 python P3_sparse_reconstruction.py --check            # 检查 colmap / 图像 / CUDA
-python P3_sparse_reconstruction.py                    # → workspace/sparse/0
+python P3_sparse_reconstruction.py --overwrite        # 重跑时清理已有 database.db → workspace/sparse/0
 
 # 5) 稠密重建（GPU，约 30 min）
 python P3_dense_reconstruction.py --dry
@@ -136,7 +146,7 @@ python P3_dense_reconstruction.py                     # → workspace/dense_mvs/
 
 # 6) 网格化（pymeshlab）
 python P3_mesh.py --dry
-python P3_mesh.py                                     # → dense_mesh.obj / dense_mesh.ply
+python P3_mesh.py --simplify-faces 50000              # → dense_mesh.obj / .ply 及 dense_mesh_simplified.obj
 ```
 
 ### 3.1 路径怎么改（三种方式，任选其一）

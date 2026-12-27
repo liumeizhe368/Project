@@ -1,0 +1,14 @@
+# Core Python dependencies (tested on Python 3.9+ / 3.11)
+opencv-python>=4.12.0
+numpy>=2.0.0
+
+# Optional: only required by P3_mesh.py
+pymeshlab>=2023.12
+
+# External CLI tools (install separately, not via pip):
+# - ffmpeg (required by extract_frames.py)
+#     Windows: winget install Gyan.FFmpeg
+#     Linux:   sudo apt install ffmpeg
+#     macOS:   brew install ffmpeg
+# - COLMAP 3.11.1 with CUDA (required by P3_sparse_reconstruction.py / P3_dense_reconstruction.py)
+#     https://github.com/colmap/colmap/releases
