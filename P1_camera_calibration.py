@@ -204,11 +204,17 @@ def warn_if_suspicious(rms, mtx_v, dist_v, calib_size, video_size, scale_mode):
         warnings.append("重投影 RMS = %.4f px (>1.0 px)，建议补拍更均匀/清晰的棋盘格图像。" % rms)
     fx, fy = float(mtx_v[0, 0]), float(mtx_v[1, 1])
     if fy > 0 and abs(fx / fy - 1.0) > 0.05:
-        warnings.append(
-            "目标分辨率下 fx/fy=%.3f（偏差超过 5%%）。当前 --scale-mode=%s，"
-            "若标定图(%s)与视频(%s)为裁切关系，建议改用 --scale-mode crop。"
-            % (fx / fy, scale_mode, calib_size, video_size)
-        )
+        if scale_mode == "crop":
+            warnings.append(
+                "目标分辨率下 fx/fy=%.3f（偏差超过 5%%）。当前已使用 --scale-mode=crop，"
+                "偏差来自原始标定内参本身，建议补拍更均匀/多角度的棋盘格图。" % (fx / fy)
+            )
+        else:
+            warnings.append(
+                "目标分辨率下 fx/fy=%.3f（偏差超过 5%%）。当前 --scale-mode=%s，"
+                "若标定图(%s)与视频(%s)为裁切关系，建议改用 --scale-mode crop。"
+                % (fx / fy, scale_mode, calib_size, video_size)
+            )
     d = np.asarray(dist_v).ravel()
     if len(d) >= 5 and (abs(d[1]) > 2.0 or abs(d[4]) > 5.0):
         warnings.append(

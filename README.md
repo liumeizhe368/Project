@@ -36,6 +36,7 @@
 | `requirements.txt` | **Python 依赖清单**：`opencv-python` / `numpy` / `pymeshlab` 及外部工具说明 | — |
 | `images_247.zip` | 247 张原始帧（稀疏重建实际用到的那些） | — |
 | `picture.zip` | 14 张棋盘格标定图（1706×1280） | — |
+| `VIDEO.zip` | 2 段原始视频（压缩版，约 5.5 MB）：`43d4864e….mp4`（26.63 s / 1280×720）+ `560a47e1….mp4`（23.00 s / 960×540） | — |
 | `outputs/` | **实测产物**：`camera_intrinsics.json`、`quality_report.csv`（小文件直接入库） | 附录 A/B |
 | `README.md` | 就是本文 | 5.3 |
 
@@ -180,6 +181,7 @@ COLMAP_EXE="D:/COLMAP/bin/colmap.exe" python P3_sparse_reconstruction.py --dry
 |---|---|
 | `images_247.zip` | 247 张帧（`0001.jpg` 起，1920×1080） |
 | `picture.zip` | 14 张棋盘格标定图（1706×1280） |
+| `VIDEO.zip` | 2 段同源视频（5.46 MB）：首帧分别对齐 `0001.jpg`（MAE 3.0）与 `0270.jpg`（MAE 5.0） |
 | `outputs/camera_intrinsics.json` | 附录 A 的结果 JSON（实跑重算值，见 §7.6） |
 | `outputs/quality_report.csv` | 附录 B 的质检明细（247 行） |
 
@@ -235,8 +237,8 @@ ffmpeg -y -hide_banner -loglevel error -i data/video/录像.mp4 \
 ```
 
 > 抽帧结果：**493 帧**（Release `frames_all_493.zip`，0001–0493 连续），报告与仓库一致。
-> 本机仅存的 `video_20261114_161245.mp4`（27.95 s、840 帧、30 fps）按 10 fps 抽帧为 281 张、起始画面是咖啡机，
-> 与 `frames_all/0001.jpg`（售货机视角）不同源，故未入库；详见 §7.5。
+> 仓库已补入同源视频 `VIDEO.zip`（2 段：26.63 s 1280×720 + 23.00 s 960×540，总计约 49.6 s，按 10 fps 对应约 493–496 帧）。
+> 首帧已与 `frames_all/0001.jpg`（MAE=3.0）和 `0270.jpg`（MAE=5.0）核对确认同源；注：该压缩包视频分辨率较原始 1920×1080 有所压缩，如需严格复现原始画质请直接解压 Release `frames_all_493.zip`。
 
 ### 5.2 `quality_filter.py`（报告 3.3 / 表 3-2）
 
@@ -377,9 +379,8 @@ Check failed: CameraModelVerifyParams(model_id, CSVToVector<double>(camera_param
 说明：
 
 - 旧口径（499 帧 → 剔除 9 → 490 张 / 665 张）已作废，摘要、3.2、3.3、表 3-3、6.2 均已改为 493 → 247；
-- 本机另有一段 `video_20261114_161245.mp4`（27.95 s、840 帧、30 fps），按 10 fps 抽帧得 **281 张**，首帧为咖啡机视角，
-  而 `frames_all/0001.jpg` 是售货机视角，两者**不同源**（同一走廊的另一次采集），故该视频未入库；
-- 原始两段视频（161542 / 161435）本机已不存在，仓库以 `frames_all_493.zip` 代替，抽帧之后（质检 → SfM）可完整接续复现。
+- 仓库已补入 2 段同源视频 `VIDEO.zip`（`43d4864e….mp4` 首帧对齐 `0001.jpg`，MAE=3.0；`560a47e1….mp4` 首帧对齐 `0270.jpg`，MAE=5.0）；
+- 注：`VIDEO.zip` 为压缩传输版本（1280×720 / 960×540），如要与论文/报告的 1920×1080 帧完全逐像素一致，可直接使用 Release 的 `frames_all_493.zip`。
 
 ### 7.6 标定数字：已统一为实跑口径
 
