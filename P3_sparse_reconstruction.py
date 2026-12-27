@@ -2,7 +2,7 @@
 """
 P3 稀疏重建 —— COLMAP 增量式 SfM（Structure-from-Motion）
 ==================================================
-负责人：高佳瑶（P3 稀疏重建 / 质检）
+负责人：刘美喆（质检与重建：SfM 稀疏重建）
 对应报告：3.4 节 + 表 3-3
 
 前提：已完成 P1 标定（outputs/camera_intrinsics.json）+ 质检（images_247.zip 或 data/frames_clean）。

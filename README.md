@@ -19,7 +19,7 @@
 |---|---|
 | 输入素材 | 1 段手持拍摄视频 → `ffmpeg` 10 fps 抽帧 |
 | 抽帧输出 | **493 帧**（0001–0493，10 fps），见 Release `frames_all_493.zip`；抽帧脚本 `extract_frames.py` |
-| 质检后干净帧 | **247 张**（493 帧中的奇数编号：保留 244 + 待复核 1，剔除 2），`images_247.zip` 与报告一致 |
+| 质检后干净帧 | **247 张**（493 帧中的奇数编号：质检标记保留 244 + 待复核 1 + 低清晰度 2；**247 张奇数帧全部进入重建**，其中 2 张低清晰度帧 `0491.jpg`/`0493.jpg` 保留并在结果中说明） |
 | 稀疏重建（`workspace/sparse/0`） | 注册 247 张、**151,081** 稀疏点（COLMAP 3.11.1 + CUDA） |
 | 稠密点云（`fused.ply`） | **4,190,662** 点（PatchMatch Stereo ≈ 30.16 min @ RTX 4060） |
 | 网格（`dense_mesh.obj`） | **390,205** 顶点 / **750,108** 面片（Screened Poisson, Octree=10） |
@@ -296,7 +296,12 @@ colmap stereo_fusion       --workspace_path workspace/dense_mvs --workspace_form
 ### 5.6 `P3_mesh.py`（报告 3.6 / 图 3-3）
 
 `compute_normal_for_point_clouds(k=50)` → `generate_surface_reconstruction_screened_poisson(depth=10)` →
-`meshing_remove_connected_component_by_face_number(mincomponentsize=25)` → 导出 `dense_mesh.obj` / `dense_mesh.ply`。
+`meshing_remove_connected_component_by_face_number(mincomponentsize=25)` → 导出 `dense_mesh.obj` / `dense_mesh.ply`；
+如需生成 `dense_mesh_simplified.obj`（约 5 万面片），加参数运行：
+
+```bash
+python P3_mesh.py --simplify-faces 50000
+```
 
 ---
 
@@ -307,7 +312,7 @@ colmap stereo_fusion       --workspace_path workspace/dense_mvs --workspace_form
 | 阶段 | 脚本 | 输入 | 输出 | 报告值 | 仓库实测 | 备注 |
 |---|---|---|---|---|---|---|
 | 抽帧 | `extract_frames.py` | 视频 | 逐帧 JPG（10 fps） | 493 帧 | 493 帧（`frames_all_493.zip`，Release） | §7.5 |
-| 质检 | `quality_filter.py` | 247 张（`images_247.zip`） | `quality_report.csv` | 247 张：保留 244 + 待复核 1、剔除 2 | ✅ 与报告一致（CSV 247 行） | §7.4、§7.5 |
+| 质检 | `quality_filter.py` | 247 张（`images_247.zip`） | `quality_report.csv` | 247 张奇数帧全部进入重建（标记保留 244 + 待复核 1 + 低清晰度 2） | ✅ 与报告一致（CSV 247 行） | §7.4、§7.5 |
 | 标定 | `P1_camera_calibration.py` | 14 张（`picture.zip`） | `camera_intrinsics.json` | 14 → 检出 11 → 保留 7，RMS 2.4304 px | ✅ 与报告一致 | §7.6 |
 | 稀疏 SfM | `P3_sparse_reconstruction.py` | 247 张 | `sparse/0` | 注册 247 张、151,081 点 | ✅ 产物已核对：`colmap model_analyzer` 247 张 / 151,081 点 / 平均重投影 1.23 px | Release `sparse_0.zip` |
 | 稠密 MVS | `P3_dense_reconstruction.py` | `sparse/0` | `fused.ply` | 4,190,662 点、30.16 min | ✅ 产物已核对：`fused.ply` 4,190,662 点 | Release `fused.ply` |
@@ -319,13 +324,16 @@ colmap stereo_fusion       --workspace_path workspace/dense_mvs --workspace_form
 
 ### 6.2 种子数据：`quality_report.csv`（247 帧）
 
-| 结论 | 帧数 | 帧号 |
-|---|---|---|
-| 保留 | 244 | — |
-| 保留-待人工复核（清晰度 105~119） | 1 | `0191.jpg` |
-| 剔除-BLUR（清晰度 < 100） | 2 | `0491.jpg`(66.29)、`0493.jpg`(27.68) |
+| 结论 | 帧数 | 帧号 | 说明 |
+|---|---|---|---|
+| 保留 | 244 | — | 进入后续重建 |
+| 保留-待人工复核（清晰度 105~119） | 1 | `0191.jpg` | 进入后续重建 |
+| 标记 `剔除-BLUR`（清晰度 < 100） | 2 | `0491.jpg`(66.29)、`0493.jpg`(27.68) | **本次实验中 247 张奇数帧全部进入重建**，这 2 张低清晰度帧实际保留并在结果中说明 |
 
-清晰度范围 27.68 ~ 504.66；亮度 60~140、对比度 30~60（均在正常区间）。
+四项指标口径说明（与 3.3 节及 `quality_filter.py` 默认行为一致）：
+- **清晰度（Laplacian 方差）**：默认唯一自动判定阈值（`< 100` 标记低清晰度，`105~119` 标记待复核）；实测范围 `27.68 ~ 504.66`。
+- **亮度（灰度均值） / 对比度（灰度标准差）**：默认**仅作记录观察**（实测亮度 60~140、对比度 30~60，均在正常区间）；如需自动过滤可通过 `--min-brightness` / `--max-brightness` / `--min-contrast` 开启。
+- **ORB 特征数**：默认 `nfeatures=500` 上限，在 247 张 1920×1080 帧上**全部为 500（饱和值，无区分度）**；如需更有区分度的分布可重跑时加 `--orb-features 5000`。
 
 ### 6.3 种子数据：`camera_intrinsics.json`
 
